@@ -1,0 +1,272 @@
+// ignore_for_file: invalid_use_of_protected_member
+part of 'dashboard_screen.dart';
+
+/// Search-related methods for _DashboardScreenState.
+extension DashboardSearch on _DashboardScreenState {
+
+  Future<void> _queryDniOnline() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final dni = _dniSearchController.text.trim();
+    if (dni.isEmpty) {
+      CustomAlert.show(
+        context,
+        title: 'DNI Requerido',
+        message: 'Por favor ingresa un DNI válido para realizar la búsqueda.',
+        type: AlertType.warning,
+        icon: Icons.badge_rounded,
+        duration: const Duration(seconds: 3),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSearching = true;
+      _searchError = null;
+      _creditData = null;
+      _searchResults = null;
+      _clientInfo = null;
+      _ugelData = null;
+      _calculatedLiquidez = null;
+      _evaluationStatus = null;
+      _pendingLoans = null;
+      _isLoadingPendingLoans = false;
+    });
+
+    // Modo Offline: búsqueda 100% en local
+    if (!_isOnline) {
+      await _searchLocalDniOnly(dni);
+      return;
+    }
+
+    // Modo Online
+    if (_preferLocalSearch) {
+      // 1. Intentar local primero
+      final bool localFound = await _tryLocalSearch(dni);
+      if (localFound) return;
+
+      // 2. Si no hay local, buscar en el servidor
+      final bool onlineFound = await _tryOnlineSearch(dni);
+      if (onlineFound) return;
+
+      if (mounted) {
+        setState(() {
+          _searchError = 'No se encontró el DNI $dni localmente ni en el servidor.';
+          _isSearching = false;
+        });
+      }
+    } else {
+      // Búsqueda exclusiva en el servidor (backend)
+      final bool onlineFound = await _tryOnlineSearch(dni);
+      if (onlineFound) return;
+
+      if (mounted) {
+        setState(() {
+          _searchError = 'No se encontró el DNI $dni en el servidor en línea.';
+          _isSearching = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _searchLocalDniOnly(String dni) async {
+    final bool localFound = await _tryLocalSearch(dni);
+    if (!localFound && mounted) {
+      setState(() {
+        _searchError = 'No se encontró el DNI $dni en las sedes descargadas offline.';
+        _isSearching = false;
+      });
+    }
+  }
+
+  Future<bool> _tryLocalSearch(String dni) async {
+    try {
+      final offlineMatch = await JamuywasiOfflineService.searchOfflineByDni(dni);
+      if (offlineMatch != null && mounted) {
+        final creditoObj = offlineMatch['credito'] as Map<String, dynamic>? ?? {};
+        setState(() {
+          _searchResults = [offlineMatch];
+          _creditData = offlineMatch;
+          _clientInfo = {
+            'nombres': offlineMatch['cliente_nombre'] ?? creditoObj['cliente'] ?? 'Cliente Offline',
+            'dni': offlineMatch['dni'],
+            'codigo_modular': offlineMatch['ugel_data']?['codmod'] ?? creditoObj['codigo_modular'] ?? '',
+            'email': '',
+          };
+          _ugelData = offlineMatch['ugel_data'] != null ? Map<String, dynamic>.from(offlineMatch['ugel_data']) : null;
+          _searchError = null;
+          _isSearching = false;
+        });
+        _fetchJamuywasiPendingLoans(dni);
+        CustomAlert.show(
+          context,
+          title: 'Búsqueda Local',
+          message: 'Datos recuperados de la base de datos local (Offline).',
+          type: AlertType.success,
+          icon: Icons.storage_rounded,
+          duration: const Duration(seconds: 3),
+        );
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Error buscando localmente: $e');
+    }
+    return false;
+  }
+
+  Future<bool> _tryOnlineSearch(String dni) async {
+    try {
+      final dioClient = ref.read(dioClientProvider);
+      final response = await dioClient.dio.get('/sync/query/$dni');
+      
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data;
+        if (data['success'] == true) {
+          final creditos = data['creditos'] as List;
+          if (creditos.isNotEmpty) {
+            if (mounted) {
+              setState(() {
+                _searchResults = creditos;
+                _clientInfo = data['cliente'] != null ? Map<String, dynamic>.from(data['cliente']) : null;
+                _ugelData = data['ugel_data'] != null ? Map<String, dynamic>.from(data['ugel_data']) : null;
+                _creditData = Map<String, dynamic>.from(creditos.first);
+                _isSearching = false;
+               });
+               _fetchJamuywasiPendingLoans(dni);
+               CustomAlert.show(
+                 context,
+                 title: 'Búsqueda en Línea',
+                 message: 'Créditos y datos del servidor recuperados con éxito.',
+                 type: AlertType.success,
+                 icon: Icons.cloud_done_rounded,
+                 duration: const Duration(seconds: 3),
+               );
+             }
+             return true;
+           }
+         }
+       }
+     } catch (e) {
+       debugPrint('Error consultando servidor: $e');
+     }
+     return false;
+   }
+
+  Future<void> _fetchJamuywasiPendingLoans(String dni) async {
+    if (!_isOnline) {
+      if (mounted) {
+        setState(() {
+          _pendingLoans = [];
+          _isLoadingPendingLoans = false;
+        });
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _isLoadingPendingLoans = true;
+        _pendingLoans = null;
+      });
+    }
+
+    try {
+      final response = await http.get(
+        Uri.parse('https://gnsis-api.jamuywasi.com/api/loans/prestamos/$dni'),
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'SystemCreditApp/1.0',
+        },
+      ).timeout(const Duration(seconds: 8));
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> body = json.decode(response.body);
+        if (body['success'] == true && body['data'] != null && body['data']['data'] != null) {
+          final List content = body['data']['data']['content'] ?? [];
+          final filtered = content.where((loan) => loan['loanStatus1Desc'] == 'En curso').toList();
+          if (mounted) {
+            setState(() {
+              _pendingLoans = filtered;
+              _isLoadingPendingLoans = false;
+            });
+          }
+          return;
+        }
+      }
+    } catch (e) {
+      debugPrint('Error consultando préstamos pendientes de Cooperativa CB: $e');
+    }
+
+    if (mounted) {
+      setState(() {
+        _pendingLoans = [];
+        _isLoadingPendingLoans = false;
+      });
+    }
+  }
+
+  void _copyCreditToClipboard(Map<String, dynamic> cMap) {
+    final clientName = _clientInfo?['nombres'] ?? 'No especificado';
+    final clientDni = _clientInfo?['dni'] ?? _dniSearchController.text.trim();
+    final id = cMap['id'] == 0 ? "NUEVO CLIENTE" : (cMap['id']?.toString() ?? 'N/A');
+    final double total = _toDouble(cMap['monto_total'] ?? cMap['credito']?['monto_total']);
+    final double debt = _toDouble(cMap['deuda_total'] ?? cMap['credito']?['deuda_total']);
+    final String status = cMap['estado']?.toString() ?? cMap['credito']?['estado']?.toString() ?? 'PENDIENTE';
+    final String convenio = cMap['convenio']?.toString() ?? cMap['credito']?['convenio']?.toString() ?? 'CP';
+    final int plazo = _toInt(cMap['numero_cuotas'] ?? cMap['credito']?['plazo'], 0);
+    
+    final List cuotas = cMap['historial_cuotas'] ?? [];
+    final double cuotaMensual = _getMostFrequentMonthlyQuota(cMap);
+    
+    // Calcular monto pagado y progreso
+    final double paid = (total - debt).clamp(0.0, total);
+    final double progressPct = total > 0 ? (paid / total) * 100 : 0.0;
+    
+    final buffer = StringBuffer();
+    buffer.writeln('📋 *REPORTE DETALLADO DE CRÉDITO* 📋');
+    buffer.writeln('━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    buffer.writeln('👤 *Cliente:* $clientName');
+    buffer.writeln('🪪 *DNI:* $clientDni');
+    buffer.writeln('🏢 *Convenio/Sede:* $convenio');
+    buffer.writeln('━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    buffer.writeln('🆔 *Crédito ID:* $id');
+    buffer.writeln('📊 *Estado:* ${status.toUpperCase()}');
+    buffer.writeln('💵 *Credito Total:* S/. ${total.toStringAsFixed(2)}');
+    buffer.writeln('📉 *Deuda Pendiente:* S/. ${debt.toStringAsFixed(2)}');
+    buffer.writeln('📈 *Monto Pagado:* S/. ${paid.toStringAsFixed(2)} (${progressPct.toStringAsFixed(1)}%)');
+    buffer.writeln('📅 *Plazo:* $plazo meses');
+    buffer.writeln('💰 *Cuota Mensual:* S/. ${cuotaMensual.toStringAsFixed(2)}');
+    
+    if (cuotas.isNotEmpty) {
+      buffer.writeln('━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      buffer.writeln('📅 *Cronograma / Cuotas:*');
+      int cuotasPagadas = 0;
+      int cuotasPendientes = 0;
+      
+      for (var cuota in cuotas) {
+        final Map<String, dynamic> qMap = cuota is Map<String, dynamic> ? cuota : Map<String, dynamic>.from(cuota as Map);
+        final String estadoCuota = qMap['estado']?.toString() ?? 'FALTANTE';
+        
+        if (estadoCuota.toUpperCase() == 'COBRADA' || estadoCuota.toUpperCase() == 'CANCELADO') {
+          cuotasPagadas++;
+        } else {
+          cuotasPendientes++;
+        }
+      }
+      buffer.writeln('✅ Pagadas: $cuotasPagadas cuotas');
+      buffer.writeln('⏳ Pendientes: $cuotasPendientes cuotas');
+    }
+    buffer.writeln('━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    buffer.writeln('📱 _Generado desde App Sistema Crédito CB_');
+
+    Clipboard.setData(ClipboardData(text: buffer.toString()));
+
+    CustomAlert.show(
+      context,
+      title: 'Reporte Copiado',
+      message: '¡Reporte de crédito copiado! Listo para pegar en WhatsApp.',
+      type: AlertType.success,
+      icon: Icons.copy_all_rounded,
+      duration: const Duration(seconds: 3),
+    );
+  }
+}
