@@ -22,7 +22,6 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
     {'id': 2, 'nombre': 'Atalaya', 'etiqueta': 'UGELAT'},
     {'id': 3, 'nombre': 'Satipo', 'etiqueta': 'UGEL-SATIPO'},
     {'id': 4, 'nombre': 'Puerto Bermúdez', 'etiqueta': 'UGEL-BERMU-OXA'},
-    {'id': 5, 'nombre': 'Sepahua', 'etiqueta': 'UGEL-CE'},
     {'id': 6, 'nombre': 'Pichanaqui', 'etiqueta': 'UGEL-PICHANA'},
     {'id': 7, 'nombre': 'Purús', 'etiqueta': 'UGEL PURUS'},
     {'id': 8, 'nombre': 'Coronel Portillo', 'etiqueta': 'CP'},

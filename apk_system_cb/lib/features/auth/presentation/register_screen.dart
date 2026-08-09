@@ -29,7 +29,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     {'id': 2, 'nombre': 'Atalaya', 'etiqueta': 'UGELAT'},
     {'id': 3, 'nombre': 'Satipo', 'etiqueta': 'UGELST'},
     {'id': 4, 'nombre': 'Puerto Bermúdez', 'etiqueta': 'UGELPB'},
-    {'id': 5, 'nombre': 'Sepahua', 'etiqueta': 'UGELSP'},
   ];
   int? _selectedSedeId = 1;
 

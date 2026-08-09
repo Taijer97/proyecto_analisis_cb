@@ -9,7 +9,7 @@ class CustomAlert {
     required String message,
     AlertType type = AlertType.info,
     IconData? icon,
-    Duration duration = const Duration(seconds: 4),
+    Duration duration = const Duration(seconds: 3),
     String? actionLabel,
     VoidCallback? onAction,
   }) {
@@ -129,7 +129,7 @@ class _AnimatedAlertState extends State<_AnimatedAlert>
       duration: widget.duration + const Duration(milliseconds: 600),
     );
 
-    _slideAnimation = Tween<double>(begin: -80, end: 0).animate(
+    _slideAnimation = Tween<double>(begin: -60, end: 0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.0, 0.15, curve: Curves.easeOutCubic),
@@ -187,9 +187,9 @@ class _AnimatedAlertState extends State<_AnimatedAlert>
       animation: _controller,
       builder: (context, child) {
         return Positioned(
-          top: MediaQuery.of(context).padding.top + 12 + _slideAnimation.value,
-          left: 16,
-          right: 16,
+          top: MediaQuery.of(context).padding.top + 8 + _slideAnimation.value,
+          left: 14,
+          right: 14,
           child: Opacity(
             opacity: _fadeAnimation.value,
             child: Transform.scale(
@@ -205,22 +205,22 @@ class _AnimatedAlertState extends State<_AnimatedAlert>
                   },
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1A2235),
-                      borderRadius: BorderRadius.circular(12),
+                      color: const Color(0xFF151E2F),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: widget.gradientColors[0].withValues(alpha: 0.3),
+                        color: widget.gradientColors[0].withValues(alpha: 0.35),
                         width: 1,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: widget.gradientColors[0].withValues(alpha: 0.2),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.3),
+                          color: widget.gradientColors[0].withValues(alpha: 0.15),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
+                        ),
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
                         ),
                       ],
                     ),
@@ -228,50 +228,44 @@ class _AnimatedAlertState extends State<_AnimatedAlert>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                          padding: const EdgeInsets.fromLTRB(10, 8, 8, 7),
                           child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              // Animated icon container
-                              Container(
-                                width: 32,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  color: widget.iconBgColor,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Icon(
-                                  widget.icon,
-                                  color: widget.iconColor,
-                                  size: 18,
-                                ),
+                              // Compact icon — just the icon, no background box
+                              Icon(
+                                widget.icon,
+                                color: widget.iconColor,
+                                size: 16,
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: 8),
                               // Text content
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
                                       widget.title,
                                       style: const TextStyle(
                                         color: Colors.white,
-                                        fontSize: 13.5,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.2,
+                                        letterSpacing: 0.1,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
                                     Text(
                                       widget.message,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.75),
-                                        fontSize: 11.5,
+                                        color: Colors.white.withValues(alpha: 0.65),
+                                        fontSize: 10.5,
                                         height: 1.3,
                                       ),
                                     ),
                                     if (widget.actionLabel != null) ...[
-                                      const SizedBox(height: 4),
+                                      const SizedBox(height: 3),
                                       GestureDetector(
                                         onTap: () {
                                           widget.onAction?.call();
@@ -281,7 +275,7 @@ class _AnimatedAlertState extends State<_AnimatedAlert>
                                           widget.actionLabel!,
                                           style: TextStyle(
                                             color: widget.gradientColors[0],
-                                            fontSize: 12,
+                                            fontSize: 11,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
@@ -294,11 +288,11 @@ class _AnimatedAlertState extends State<_AnimatedAlert>
                               GestureDetector(
                                 onTap: _dismiss,
                                 child: Padding(
-                                  padding: const EdgeInsets.only(left: 4),
+                                  padding: const EdgeInsets.only(left: 6),
                                   child: Icon(
                                     Icons.close_rounded,
-                                    color: Colors.white.withValues(alpha: 0.4),
-                                    size: 16,
+                                    color: Colors.white.withValues(alpha: 0.35),
+                                    size: 14,
                                   ),
                                 ),
                               ),
@@ -308,8 +302,8 @@ class _AnimatedAlertState extends State<_AnimatedAlert>
                         // Progress bar
                         ClipRRect(
                           borderRadius: const BorderRadius.only(
-                            bottomLeft: Radius.circular(12),
-                            bottomRight: Radius.circular(12),
+                            bottomLeft: Radius.circular(10),
+                            bottomRight: Radius.circular(10),
                           ),
                           child: SizedBox(
                             height: 2,
@@ -317,7 +311,7 @@ class _AnimatedAlertState extends State<_AnimatedAlert>
                               value: _progressAnimation.value,
                               backgroundColor: Colors.white.withValues(alpha: 0.05),
                               valueColor: AlwaysStoppedAnimation<Color>(
-                                widget.gradientColors[0].withValues(alpha: 0.6),
+                                widget.gradientColors[0].withValues(alpha: 0.7),
                               ),
                             ),
                           ),

@@ -100,7 +100,6 @@ async def startup_db_setup():
                 ("Atalaya", "UGELAT"),
                 ("Satipo", "UGELST"),
                 ("Puerto Bermúdez", "UGELPB"),
-                ("Sepahua", "UGELSP"),
             ]
             for nombre_s, etiqueta_s in sedes_to_seed:
                 result_s = await db.execute(select(Sede).filter(Sede.nombre == nombre_s))
