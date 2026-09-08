@@ -12,9 +12,20 @@ class MoneyCenterInfo extends StatelessWidget {
     required this.progress,
   });
 
+  Color _getStatusColor() {
+    if (progress < 0.25) {
+      return Colors.redAccent;
+    } else if (progress < 0.50) {
+      return const Color(0xFFF59E0B);
+    } else {
+      return const Color(0xFF10B981);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final percent = (progress * 100).toStringAsFixed(0);
+    final statusColor = _getStatusColor();
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -28,8 +39,8 @@ class MoneyCenterInfo extends StatelessWidget {
         const SizedBox(height: 3),
         Text(
           'S/. ${debt.toStringAsFixed(0)}',
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 14,
             fontWeight: FontWeight.bold,
           ),
@@ -37,8 +48,8 @@ class MoneyCenterInfo extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           '$percent%',
-          style: const TextStyle(
-            color: const Color(0xFF1691D5),
+          style: TextStyle(
+            color: statusColor,
             fontWeight: FontWeight.bold,
             fontSize: 11,
           ),

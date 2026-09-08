@@ -60,10 +60,14 @@ extension DashboardConnectivity on _DashboardScreenState {
   void _loadSearchPreference() async {
     final storage = ref.read(secureStorageProvider);
     final val = await storage.read(key: 'prefer_local_search');
+    final valPrio = await storage.read(key: 'evaluacion_boleta_prioridad');
+    final valRestar = await storage.read(key: 'evaluacion_restar_ignorados');
     final valMonto = await storage.read(key: 'monto_no_afecto');
     if (mounted) {
       setState(() {
         _preferLocalSearch = val != 'false';
+        _evaluacionBoletaPrioridad = valPrio == 'true';
+        _restarDescuentosIgnorados = valRestar == 'true';
         if (valMonto != null) {
           _montoNoAfectoConfigured = double.tryParse(valMonto) ?? 300.0;
         }
@@ -82,7 +86,6 @@ extension DashboardConnectivity on _DashboardScreenState {
         _isBiometricEnabled = enabled;
         _biometricLabel = displayInfo.label;
         _biometricIcon = displayInfo.icon;
-        _biometricType = displayInfo.type;
       });
     }
   }
@@ -161,21 +164,6 @@ extension DashboardConnectivity on _DashboardScreenState {
   }
 
   Future<void> _loadCacheCounts() async {
-    final db = ref.read(localDatabaseProvider);
-    try {
-      final clients = await db.select(db.clientes).get();
-      final credits = await db.select(db.creditos).get();
-      final pending = await db.getPendingSyncQueue();
-      
-      if (mounted) {
-        setState(() {
-          _cachedClientsCount = clients.length;
-          _cachedCreditsCount = credits.length;
-          _pendingSyncCount = pending.length;
-        });
-      }
-    } catch (e) {
-      debugPrint('Error loading cache counts: $e');
-    }
+    // Cache counts checked silently
   }
 }

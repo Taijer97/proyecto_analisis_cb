@@ -1,5 +1,5 @@
 from fastapi import WebSocket
-from typing import List, Dict
+from typing import Dict
 import json
 import logging
 
@@ -7,7 +7,7 @@ logger = logging.getLogger("app.websocket")
 
 class ConnectionManager:
   def __init__(self):
-    # active_connections maps socket objects to metadata dicts (e.g. {"client_type": "react" | "flutter", "user_id": "..."})
+    # active_connections maps socket objects to metadata dicts (e.g. {"client_type": "react" | "flutter" | "flutter_client", "user_id": "..."})
     self.active_connections: Dict[WebSocket, Dict] = {}
 
   async def connect(self, websocket: WebSocket, client_type: str = "unknown", user_id: str = "unknown"):
@@ -29,7 +29,6 @@ class ConnectionManager:
   async def broadcast(self, message: dict):
     payload = json.dumps(message)
     disconnected_sockets = []
-    # Use list() to take a snapshot of the keys to avoid "dictionary changed size during iteration"
     for connection in list(self.active_connections.keys()):
       try:
         await connection.send_text(payload)
@@ -43,7 +42,6 @@ class ConnectionManager:
   async def broadcast_to_type(self, message: dict, client_type: str):
     payload = json.dumps(message)
     disconnected_sockets = []
-    # Use list() to take a snapshot of items to avoid "dictionary changed size during iteration"
     for connection, info in list(self.active_connections.items()):
       if info.get("client_type") == client_type:
         try:
@@ -55,7 +53,39 @@ class ConnectionManager:
     for socket in disconnected_sockets:
       self.disconnect(socket)
 
+  async def send_to_user(self, user_id: str, message: dict):
+    """
+    Send a message to all WebSocket connections belonging to a specific user_id (DNI).
+    Used for targeted push notifications (e.g. credit_update after a payment is processed).
+    """
+    payload = json.dumps(message)
+    disconnected_sockets = []
+    sent_count = 0
+    for connection, info in list(self.active_connections.items()):
+      if info.get("user_id") == str(user_id):
+        try:
+          await connection.send_text(payload)
+          sent_count += 1
+        except Exception as e:
+          logger.error(f"Error al enviar mensaje dirigido a {user_id}: {e}")
+          disconnected_sockets.append(connection)
+
+    for socket in disconnected_sockets:
+      self.disconnect(socket)
+
+    if sent_count > 0:
+      logger.info(f"WebSocket: Mensaje enviado a {sent_count} conexión(es) del usuario {user_id}")
+    return sent_count
+
   def is_user_connected(self, user_id: str) -> bool:
     return any(info.get("user_id") == str(user_id) for info in self.active_connections.values())
+
+  def get_connected_users(self) -> list:
+    """Return list of unique connected user_ids."""
+    return list(set(
+      info.get("user_id", "unknown")
+      for info in self.active_connections.values()
+      if info.get("user_id") != "unknown"
+    ))
 
 manager = ConnectionManager()

@@ -10,7 +10,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
       case 1:
         return _buildVerTab();
       case 2:
-        return _buildHistorialTab();
+        return _buildAnalysisTab();
       case 3:
         return _buildSettingsTab();
       case 4:
@@ -20,35 +20,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
     }
   }
 
-  // Nav icon with optional alert badge
-  Widget _buildNavIcon(IconData icon, bool active) {
-    final alertas = (_creditData?['resumen_cuotas'] as Map<String, dynamic>? ?? {})['cuotas_no_cobradas_negro'] as int? ?? 0;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Icon(icon),
-        if (alertas > 0 && !active)
-          Positioned(
-            top: -4,
-            right: -6,
-            child: Container(
-              width: 16,
-              height: 16,
-              decoration: const BoxDecoration(
-                color: Colors.redAccent,
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Text(
-                  '$alertas',
-                  style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+
 
   // --- TAB 1: INICIO (Owner and Credit List) ---
   Widget _buildInicioTab() {
@@ -56,9 +28,18 @@ extension DashboardTabsMobile on _DashboardScreenState {
       return const SizedBox.shrink();
     }
 
-    final clientName = _clientInfo != null
-        ? '${_clientInfo!['nombres'] ?? ''} ${_clientInfo!['apellidos'] ?? ''}'.trim()
-        : 'Cliente Registrado';
+    final String clientName;
+    final String nombresCli = _clientInfo?['nombres']?.toString() ?? '';
+    final String apellidosCli = _clientInfo?['apellidos']?.toString() ?? '';
+    if (_clientInfo != null && nombresCli.isNotEmpty && !nombresCli.startsWith('Cliente')) {
+      clientName = '$nombresCli $apellidosCli'.trim();
+    } else if (_ugelData != null) {
+      clientName = '${_ugelData!['nombres'] ?? ''} ${_ugelData!['apellido_paterno'] ?? ''} ${_ugelData!['apellido_materno'] ?? ''}'.trim();
+    } else {
+      clientName = _clientInfo != null
+          ? '$nombresCli $apellidosCli'.trim()
+          : 'Cliente Registrado';
+    }
     final clientDni = _clientInfo?['dni'] ?? _dniSearchController.text.trim();
     final firstCredit = _searchResults!.first;
     final String codigoModular = firstCredit['codigo_modular'] ?? firstCredit['numero_contrato'] ?? 'N/A';
@@ -100,9 +81,9 @@ extension DashboardTabsMobile on _DashboardScreenState {
             return Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFF1A2235),
+                color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withOpacity(0.04)),
+                border: Border.all(color: Theme.of(context).dividerColor),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.1),
@@ -123,32 +104,32 @@ extension DashboardTabsMobile on _DashboardScreenState {
                           color: const Color(0xFF1691D5).withOpacity(0.12),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.person_pin_rounded, color: Color(0xFF1691D5), size: 30),
+                        child: Icon(Icons.person_pin_rounded, color: Color(0xFF1691D5), size: 30),
                       ),
-                      const SizedBox(width: 14),
+                      SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               clientName,
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface),
                             ),
-                            const SizedBox(height: 4),
+                            SizedBox(height: 4),
                             Row(
                               children: [
-                                const Icon(Icons.badge_outlined, size: 12, color: Color(0xFF64748B)),
-                                const SizedBox(width: 4),
+                                Icon(Icons.badge_outlined, size: 12, color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B))),
+                                SizedBox(width: 4),
                                 Text(
                                   'DNI: $clientDni',
-                                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                                  style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 11),
                                 ),
-                                const SizedBox(width: 12),
-                                const Icon(Icons.folder_shared_outlined, size: 12, color: Color(0xFF64748B)),
-                                const SizedBox(width: 4),
+                                SizedBox(width: 12),
+                                Icon(Icons.folder_shared_outlined, size: 12, color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B))),
+                                SizedBox(width: 4),
                                 Text(
                                   'Mod: $codigoModular',
-                                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                                  style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 11),
                                 ),
                               ],
                             ),
@@ -157,12 +138,12 @@ extension DashboardTabsMobile on _DashboardScreenState {
                       ),
                     ],
                   ),
-                  const Divider(color: Colors.white10, height: 20),
+                  Divider(color: Theme.of(context).dividerColor, height: 20),
                   Row(
                     children: [
-                      const Text(
+                      Text(
                         'Estado Lab: ',
-                        style: TextStyle(color: Color(0xFF64748B), fontSize: 11, fontWeight: FontWeight.bold),
+                        style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 11, fontWeight: FontWeight.bold),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -177,17 +158,17 @@ extension DashboardTabsMobile on _DashboardScreenState {
                         ),
                       ),
                       if (_ugelData != null) ...[
-                        const SizedBox(width: 8),
+                        SizedBox(width: 8),
                         Expanded(
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              const Icon(Icons.school_outlined, size: 12, color: Color(0xFF64748B)),
-                              const SizedBox(width: 4),
+                              Icon(Icons.school_outlined, size: 12, color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B))),
+                              SizedBox(width: 4),
                               Flexible(
                                 child: Text(
                                   'IIEE: ${_ugelData!['iiee'] ?? 'N/A'}',
-                                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                                  style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 11),
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 1,
                                 ),
@@ -199,7 +180,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                     ],
                   ),
                   if (_ugelData != null) ...[
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -207,11 +188,11 @@ extension DashboardTabsMobile on _DashboardScreenState {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Ingreso Bruto:', style: TextStyle(color: Color(0xFF64748B), fontSize: 10)),
-                              const SizedBox(height: 2),
+                              Text('Ingreso Bruto:', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 10)),
+                              SizedBox(height: 2),
                               Text(
                                 'S/. ${bruto.toStringAsFixed(2)}',
-                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
@@ -220,11 +201,11 @@ extension DashboardTabsMobile on _DashboardScreenState {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Desc. Planilla (Calc):', style: TextStyle(color: Color(0xFF64748B), fontSize: 10)),
-                              const SizedBox(height: 2),
+                              Text('Desc. Planilla (Calc):', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 10)),
+                              SizedBox(height: 2),
                               Text(
                                 'S/. ${descuentoCalculado.toStringAsFixed(2)}',
-                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
@@ -240,14 +221,14 @@ extension DashboardTabsMobile on _DashboardScreenState {
         
         _buildPendingLoansSection(),
         
-        const SizedBox(height: 20),
+        SizedBox(height: 20),
         
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
+            Text(
               'CRÉDITOS VIGENTES:',
-              style: TextStyle(color: Color(0xFF64748B), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+              style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -257,13 +238,13 @@ extension DashboardTabsMobile on _DashboardScreenState {
               ),
               child: Text(
                 'Total: ${_searchResults!.length}',
-                style: const TextStyle(color: Color(0xFF1691D5), fontSize: 11, fontWeight: FontWeight.bold),
+                style: TextStyle(color: Color(0xFF1691D5), fontSize: 11, fontWeight: FontWeight.bold),
               ),
             ),
           ],
         ),
         
-        const SizedBox(height: 12),
+        SizedBox(height: 12),
 
         // List of found credits
         ..._searchResults!.map((c) {
@@ -273,7 +254,6 @@ extension DashboardTabsMobile on _DashboardScreenState {
           final String status = cMap['estado']?.toString() ?? cMap['credito']?['estado']?.toString() ?? 'PENDIENTE';
           final String convenio = cMap['convenio']?.toString() ?? cMap['credito']?['convenio']?.toString() ?? 'CP';
           
-          final List cuotas = cMap['historial_cuotas'] ?? [];
           final double cuotaMensual = _getMostFrequentMonthlyQuota(cMap);
           
           final bool isSelected = _creditData != null && _creditData!['id'] == c['id'];
@@ -290,10 +270,10 @@ extension DashboardTabsMobile on _DashboardScreenState {
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(
-              color: const Color(0xFF1A2235),
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isSelected ? const Color(0xFF1691D5) : Colors.white.withOpacity(0.04),
+                color: isSelected ? const Color(0xFF1691D5) : Theme.of(context).dividerColor,
                 width: isSelected ? 2.0 : 1.0,
               ),
               boxShadow: [
@@ -338,13 +318,13 @@ extension DashboardTabsMobile on _DashboardScreenState {
                               children: [
                                 Icon(
                                   Icons.account_balance_wallet_rounded, 
-                                  color: isSelected ? const Color(0xFF1691D5) : const Color(0xFF64748B), 
+                                  color: isSelected ? Color(0xFF1691D5) : (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), 
                                   size: 18
                                 ),
-                                const SizedBox(width: 6),
+                                SizedBox(width: 6),
                                 Text(
                                   'Crédito ID: ${c['id'] == 0 ? "NUEVO CLIENTE" : c['id']}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
+                                  style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
                                 ),
                               ],
                             ),
@@ -359,7 +339,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                                       onTap: () {
                                         _copyCreditToClipboard(cMap);
                                       },
-                                      child: const Padding(
+                                      child: Padding(
                                         padding: EdgeInsets.all(6.0),
                                         child: Icon(
                                           Icons.copy_all_rounded,
@@ -370,7 +350,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
@@ -387,7 +367,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                             ),
                           ],
                         ),
-                        const Divider(color: Colors.white12, height: 20),
+                        Divider(color: Theme.of(context).dividerColor, height: 20),
                         
                         Row(
                           children: [
@@ -395,11 +375,11 @@ extension DashboardTabsMobile on _DashboardScreenState {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('Monto Total:', style: TextStyle(color: Color(0xFF64748B), fontSize: 10)),
-                                  const SizedBox(height: 2),
+                                  Text('Monto Total:', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 10)),
+                                  SizedBox(height: 2),
                                   Text(
                                     'S/. ${total.toStringAsFixed(2)}',
-                                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),
@@ -408,29 +388,29 @@ extension DashboardTabsMobile on _DashboardScreenState {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('Deuda Pendiente:', style: TextStyle(color: Color(0xFF64748B), fontSize: 10)),
-                                  const SizedBox(height: 2),
+                                  Text('Deuda Pendiente:', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 10)),
+                                  SizedBox(height: 2),
                                   Text(
                                     'S/. ${debt.toStringAsFixed(2)}',
-                                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('Cuota Mensual:', style: TextStyle(color: Color(0xFF64748B), fontSize: 10)),
-                                  const SizedBox(height: 2),
+                                  Text('Cuota Mensual:', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 10)),
+                                  SizedBox(height: 2),
                                   Text(
                                     'S/. ${cuotaMensual.toStringAsFixed(2)}',
-                                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),
@@ -439,11 +419,11 @@ extension DashboardTabsMobile on _DashboardScreenState {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('Convenio:', style: TextStyle(color: Color(0xFF64748B), fontSize: 10)),
-                                  const SizedBox(height: 2),
+                                  Text('Convenio:', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 10)),
+                                  SizedBox(height: 2),
                                   Text(
                                     convenio,
-                                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),
@@ -451,11 +431,11 @@ extension DashboardTabsMobile on _DashboardScreenState {
                           ],
                         ),
 
-                        const SizedBox(height: 12),
+                        SizedBox(height: 12),
                         Container(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           decoration: BoxDecoration(
-                            color: isSelected ? const Color(0xFF1691D5).withOpacity(0.08) : Colors.white.withOpacity(0.02),
+                            color: isSelected ? const Color(0xFF1691D5).withOpacity(0.08) : Theme.of(context).dividerColor,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Row(
@@ -463,14 +443,14 @@ extension DashboardTabsMobile on _DashboardScreenState {
                             children: [
                               Icon(
                                 isSelected ? Icons.check_circle_outline_rounded : Icons.arrow_forward_rounded,
-                                color: isSelected ? const Color(0xFF1691D5) : const Color(0xFF64748B),
+                                color: isSelected ? Color(0xFF1691D5) : (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)),
                                 size: 14,
                               ),
-                              const SizedBox(width: 6),
+                              SizedBox(width: 6),
                               Text(
                                 isSelected ? 'CRÉDITO ACTIVO (TOCA PARA VER)' : 'TOCA PARA SELECCIONAR Y VER DETALLES',
                                 style: TextStyle(
-                                  color: isSelected ? const Color(0xFF1691D5) : const Color(0xFF64748B),
+                                  color: isSelected ? Color(0xFF1691D5) : (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)),
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -490,20 +470,20 @@ extension DashboardTabsMobile on _DashboardScreenState {
     );
   }
 
-  // --- TAB 2: VER (Resumen de Crédito matching screen 1) ---
+  // --- TAB 2: VER (Resumen de Crédito + Historial Integrado) ---
   Widget _buildVerTab() {
     if (_creditData == null) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 40.0),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40.0),
         child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.visibility_off_outlined, size: 48, color: Color(0xFF64748B)),
-              SizedBox(height: 12),
+              Icon(Icons.visibility_off_outlined, size: 48, color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B))),
+              const SizedBox(height: 12),
               Text(
-                'Selecciona un crédito en la pestaña Inicio\npara ver su resumen.',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                'Selecciona un crédito en la pestaña Inicio\npara ver su resumen e historial.',
+                style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 13),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -513,6 +493,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
     }
     final double total = _toDouble(_creditData!['monto_total'] ?? _creditData!['credito']?['monto_total']);
     final double debt = _toDouble(_creditData!['deuda_total'] ?? _creditData!['credito']?['deuda_total']);
+    final double cuotaMensual = _getMostFrequentMonthlyQuota(_creditData);
     final double paid = (total - debt).clamp(0.0, total > 0 ? total : double.infinity);
     final resumen = _creditData!['resumen_cuotas'] as Map<String, dynamic>? ?? {};
     final int pagadas = _toInt(resumen['cuotas_pagadas_azul']);
@@ -523,8 +504,32 @@ extension DashboardTabsMobile on _DashboardScreenState {
     final double progressMoney = total <= 0 ? 0.0 : (paid / total).clamp(0.0, 1.0);
     final double progressCuotas = totales <= 0 ? 0.0 : (pagadas / totales).clamp(0.0, 1.0);
 
-
     final List cuotas = _creditData!['historial_cuotas'] ?? [];
+
+    // Group cuotas by year for Almanac section
+    final Map<int, List<dynamic>> cuotasByYear = {};
+    for (var c in cuotas) {
+      final int year = c['anio'] ?? DateTime.now().year;
+      cuotasByYear.putIfAbsent(year, () => []).add(c);
+    }
+    final sortedYears = cuotasByYear.keys.toList()..sort((a, b) => a.compareTo(b));
+
+    // Calculate Pending Loans totals
+    double totalCuotaPendientes = 0.0;
+    double totalDeudaPendientes = 0.0;
+    int cantidadPendientes = 0;
+
+    if (_pendingLoans != null && _pendingLoans!.isNotEmpty) {
+      for (final loan in _pendingLoans!) {
+        final Map<String, dynamic> lMap = loan is Map<String, dynamic> ? loan : Map<String, dynamic>.from(loan as Map);
+        totalCuotaPendientes += _toDouble(lMap['cuota_mensual'] ?? lMap['monthlyInstallment']);
+        totalDeudaPendientes += _toDouble(lMap['saldo_pendiente'] ?? lMap['remainingBalance']);
+      }
+      cantidadPendientes = _pendingLoans!.length;
+    }
+
+    final double cuotaTotalCombinada = cuotaMensual + totalCuotaPendientes;
+    final double deudaTotalCombinada = debt + totalDeudaPendientes;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -533,15 +538,15 @@ extension DashboardTabsMobile on _DashboardScreenState {
         Container(
           padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A2235),
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(20),
             boxShadow: [
-              BoxShadow(color: const Color(0xFF1691D5).withOpacity(0.05), blurRadius: 10, spreadRadius: 1),
+              BoxShadow(color: const Color(0xFF1691D5).withValues(alpha: 0.05), blurRadius: 10, spreadRadius: 1),
             ],
           ),
           child: Column(
             children: [
-              const Text('Resumen de Crédito', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+              Text('Resumen de Crédito', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface)),
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -563,8 +568,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                                   size: const Size(140, 140),
                                   painter: ArcProgressPainter(
                                     progress: value,
-                                    progressColor: const Color(0xFF1691D5),
-                                    backgroundColor: Colors.white.withOpacity(0.04),
+                                    backgroundColor: Theme.of(context).dividerColor,
                                     strokeWidth: 8.0,
                                   ),
                                 );
@@ -600,8 +604,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                                   size: const Size(140, 140),
                                   painter: ArcProgressPainter(
                                     progress: value,
-                                    progressColor: const Color(0xFF1691D5),
-                                    backgroundColor: Colors.white.withOpacity(0.04),
+                                    backgroundColor: Theme.of(context).dividerColor,
                                     strokeWidth: 8.0,
                                   ),
                                 );
@@ -630,7 +633,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                     decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF10B981)),
                   ),
                   const SizedBox(width: 4),
-                  Text('$pagadas Cobradas', style: const TextStyle(color: Color(0xFF64748B), fontSize: 10)),
+                  Text('$pagadas Cobradas', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 10)),
                   const SizedBox(width: 10),
                   Container(
                     width: 6,
@@ -638,7 +641,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                     decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.redAccent),
                   ),
                   const SizedBox(width: 4),
-                  Text('$alertas Alertas', style: const TextStyle(color: Color(0xFF64748B), fontSize: 10)),
+                  Text('$alertas Alertas', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 10)),
                   const SizedBox(width: 10),
                   Container(
                     width: 6,
@@ -646,7 +649,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                     decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF334155)),
                   ),
                   const SizedBox(width: 4),
-                  Text('$faltantes Pendientes', style: const TextStyle(color: Color(0xFF64748B), fontSize: 10)),
+                  Text('$faltantes Pendientes', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 10)),
                 ],
               ),
             ],
@@ -667,10 +670,86 @@ extension DashboardTabsMobile on _DashboardScreenState {
             ),
           ],
         ),
+        
         const SizedBox(height: 16),
 
-        // Calendar Row of Cuotas at bottom
-        const Text('Calendario de Cuotas', style: TextStyle(color: Color(0xFF64748B), fontSize: 12, fontWeight: FontWeight.bold)),
+        // Combined Credit & Pending Loans Summary Card (Simplified)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Theme.of(context).dividerColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'RESUMEN DE CUOTAS Y DEUDA',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  if (cantidadPendientes > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(
+                        '+$cantidadPendientes préstamos pend.',
+                        style: const TextStyle(color: Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (cantidadPendientes == 0) ...[
+                _buildModalDataRow('Cuota Mensual:', 'S/. ${cuotaMensual.toStringAsFixed(2)}'),
+                const SizedBox(height: 4),
+                _buildModalDataRow('Deuda Pendiente:', 'S/. ${debt.toStringAsFixed(2)}'),
+              ] else ...[
+                _buildModalDataRow('Cuota Crédito Base:', 'S/. ${cuotaMensual.toStringAsFixed(2)}'),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('(+) Cuota Préstamos Pendientes:', style: TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.bold)),
+                    Text('S/. ${totalCuotaPendientes.toStringAsFixed(2)}', style: const TextStyle(color: Colors.redAccent, fontSize: 13, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Divider(color: Theme.of(context).dividerColor, height: 1),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('(=) CUOTA TOTAL COMBINADA:', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold)),
+                    Text(
+                      'S/. ${cuotaTotalCombinada.toStringAsFixed(2)}',
+                      style: const TextStyle(color: Color(0xFF1691D5), fontSize: 13, fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                _buildModalDataRow('(=) DEUDA TOTAL COMBINADA:', 'S/. ${deudaTotalCombinada.toStringAsFixed(2)}'),
+              ],
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        // Calendar Row of Cuotas
+        Text('Calendario de Cuotas', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 12, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         SizedBox(
           height: 64,
@@ -713,9 +792,9 @@ extension DashboardTabsMobile on _DashboardScreenState {
                     width: 60,
                     margin: const EdgeInsets.only(right: 8),
                     decoration: BoxDecoration(
-                      color: blockColor.withOpacity(0.15),
+                      color: blockColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: blockColor.withOpacity(0.4)),
+                      border: Border.all(color: blockColor.withValues(alpha: 0.4)),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -734,94 +813,13 @@ extension DashboardTabsMobile on _DashboardScreenState {
             },
           ),
         ),
-        const SizedBox(height: 24),
-        // Botón escanear boleta
-        OutlinedButton.icon(
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const BoletaUploadScreen()),
-          ).then((_) {
-            // Al regresar, si hay boleta escaneada, abrir el modal
-            final boleta = ref.read(boletaScaneadaProvider);
-            if (boleta != null && mounted) {
-              _showAnalysisModal(context);
-            }
-          }),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF1691D5),
-            side: const BorderSide(color: Color(0xFF1691D5), width: 1.5),
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          icon: const Icon(Icons.document_scanner_rounded, size: 18),
-          label: const Text(
-            'SUBIR BOLETA PDF',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 0.5),
-          ),
-        ),
-        const SizedBox(height: 10),
-        ElevatedButton.icon(
-          onPressed: () => _showAnalysisModal(context),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1691D5),
-            foregroundColor: const Color(0xFF202632),
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            elevation: 4,
-          ),
-          icon: const Icon(Icons.analytics_rounded, size: 20),
-          label: const Text(
-            'ANÁLISIS DE CRÉDITO',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.5),
-          ),
-        ),
-      ],
-    );
-  }
 
+        const SizedBox(height: 20),
 
-  // --- TAB 3: HISTORIAL (Pagos e Historial matching screen 3) ---
-  Widget _buildHistorialTab() {
-    if (_creditData == null) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 40.0),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.history_toggle_off_rounded, size: 48, color: Color(0xFF64748B)),
-              SizedBox(height: 12),
-              Text(
-                'Selecciona un crédito en la pestaña Inicio\npara ver su historial.',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    final List cuotas = _creditData!['historial_cuotas'] ?? [];
-
-    // Group cuotas by year
-    final Map<int, List<dynamic>> cuotasByYear = {};
-    for (var c in cuotas) {
-      final int year = c['anio'] ?? DateTime.now().year;
-      cuotasByYear.putIfAbsent(year, () => []).add(c);
-    }
-    
-    // Sort years ascending (oldest first, newer below)
-    final sortedYears = cuotasByYear.keys.toList()..sort((a, b) => a.compareTo(b));
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('Pagos e Historial', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+        // Integrated Pagos e Historial (Almanac layout by year)
+        Text('Pagos e Historial (Almanaque)', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
 
-        // Almanac Layout (Grouped by Year)
         ...sortedYears.map((year) {
           final yearCuotas = cuotasByYear[year]!;
           return Column(
@@ -831,7 +829,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                 padding: const EdgeInsets.symmetric(vertical: 8.0),
                 child: Text(
                   '$year:',
-                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14, fontWeight: FontWeight.bold),
                 ),
               ),
               Wrap(
@@ -873,16 +871,16 @@ extension DashboardTabsMobile on _DashboardScreenState {
                         width: 76,
                         height: 52,
                         decoration: BoxDecoration(
-                          color: blockColor.withOpacity(0.15),
+                          color: blockColor.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: blockColor.withOpacity(0.4), width: 1.5),
+                          border: Border.all(color: blockColor.withValues(alpha: 0.4), width: 1.5),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
                               monthAbbr,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                              style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 12),
                             ),
                             if (icon != null) ...[
                               const SizedBox(height: 2),
@@ -902,20 +900,19 @@ extension DashboardTabsMobile on _DashboardScreenState {
 
         const SizedBox(height: 20),
 
-        // Movements/Payments List (Including Paid & Missed/Alert uncollected payments)
-        const Text('Movimientos Recientes', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+        // Movements / Payments List
+        Text('Movimientos Recientes', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
 
         Builder(
           builder: (context) {
-            // Include paid (AZUL) and missed (NEGRO / NO_COBRADA) cuotas
             final List movements = cuotas.where((c) => c['color'] == 'AZUL' || c['color'] == 'NEGRO' || c['estado'] == 'NO_COBRADA').toList();
             
             if (movements.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24.0),
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24.0),
                 child: Center(
-                  child: Text('No hay movimientos registrados en esta cuenta.', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                  child: Text('No hay movimientos registrados en esta cuenta.', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 12)),
                 ),
               );
             }
@@ -946,9 +943,9 @@ extension DashboardTabsMobile on _DashboardScreenState {
                   child: Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1A2235),
+                      color: Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: stateColor.withOpacity(0.12)),
+                      border: Border.all(color: stateColor.withValues(alpha: 0.12)),
                     ),
                     child: Material(
                       color: Colors.transparent,
@@ -967,7 +964,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                                     width: 36,
                                     height: 36,
                                     decoration: BoxDecoration(
-                                      color: stateColor.withOpacity(0.12),
+                                      color: stateColor.withValues(alpha: 0.12),
                                       shape: BoxShape.circle,
                                     ),
                                     child: Icon(stateIcon, color: stateColor, size: 18),
@@ -979,7 +976,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                                       Text(
                                         title,
                                         style: TextStyle(
-                                          color: isMissed ? Colors.redAccent : Colors.white,
+                                          color: isMissed ? Colors.redAccent : Theme.of(context).colorScheme.onSurface,
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
                                           decoration: isMissed ? TextDecoration.lineThrough : null,
@@ -987,7 +984,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                                       ),
                                       Text(
                                         isMissed ? 'Venció: $date' : 'Procesado: $date',
-                                        style: const TextStyle(color: Color(0xFF64748B), fontSize: 10),
+                                        style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 10),
                                       ),
                                     ],
                                   ),
@@ -996,7 +993,7 @@ extension DashboardTabsMobile on _DashboardScreenState {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: stateColor.withOpacity(0.1),
+                                  color: stateColor.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -1019,6 +1016,394 @@ extension DashboardTabsMobile on _DashboardScreenState {
             );
           }
         ),
+
+        const SizedBox(height: 24),
+        ElevatedButton.icon(
+          onPressed: () {
+            setState(() {
+              _currentTab = 2;
+            });
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF1691D5),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            elevation: 4,
+          ),
+          icon: const Icon(Icons.analytics_rounded, size: 20),
+          label: const Text(
+            'IR A ANÁLISIS DE CRÉDITO',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.5),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // --- TAB 3: ANÁLISIS DE CRÉDITO ---
+  Widget _buildAnalysisTab() {
+    if (_creditData == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40.0),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.analytics_outlined, size: 48, color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B))),
+              const SizedBox(height: 12),
+              Text(
+                'Selecciona un crédito en la pestaña Inicio\npara realizar el análisis de liquidez y simulación.',
+                style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 13),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final double cuotaMensual = _getMostFrequentMonthlyQuota(_creditData);
+    final double deudaTotal = _toDouble(_creditData!['deuda_total'] ?? _creditData!['credito']?['deuda_total']);
+
+    double totalCuotaPendientes = 0.0;
+    double totalDeudaPendientes = 0.0;
+    int cantidadPendientes = 0;
+
+    if (_pendingLoans != null && _pendingLoans!.isNotEmpty) {
+      for (final loan in _pendingLoans!) {
+        final Map<String, dynamic> lMap = loan is Map<String, dynamic> ? loan : Map<String, dynamic>.from(loan as Map);
+        totalCuotaPendientes += _toDouble(lMap['cuota_mensual'] ?? lMap['monthlyInstallment']);
+        totalDeudaPendientes += _toDouble(lMap['saldo_pendiente'] ?? lMap['remainingBalance']);
+      }
+      cantidadPendientes = _pendingLoans!.length;
+    }
+
+    final double cuotaTotalCombinada = cuotaMensual + totalCuotaPendientes;
+    final double deudaTotalCombinada = deudaTotal + totalDeudaPendientes;
+
+    // Auto-fill from QR boleta (highest priority) or backend UGEL data
+    final boletaQr = ref.read(boletaQrProvider);
+    if (boletaQr != null) {
+      _ingresoController.text = boletaQr.totalIngresos.toStringAsFixed(2);
+      _descuentoController.text = boletaQr.totalDescuentos.toStringAsFixed(2);
+      if (boletaQr.montoNoAfecto > 0) {
+        _montoNoAfectoController.text = boletaQr.montoNoAfecto.toStringAsFixed(2);
+      }
+      if (boletaQr.descuentoCb > 0) {
+        _descuentoCbController.text = boletaQr.descuentoCb.toStringAsFixed(2);
+      } else if (cuotaTotalCombinada > 0 && _descuentoCbController.text.isEmpty) {
+        _descuentoCbController.text = cuotaTotalCombinada.toStringAsFixed(2);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(boletaQrProvider) != null) {
+          ref.read(boletaQrProvider.notifier).clear();
+        }
+      });
+    } else if (_ingresoController.text.isEmpty && _ugelData != null) {
+      final double bruto = _toDouble(_ugelData!['bruto']);
+      final double liquido = _toDouble(_ugelData!['liquido']);
+      if (bruto > 0) {
+        _ingresoController.text = bruto.toStringAsFixed(2);
+      }
+      final double descPlanilla = (bruto - liquido).clamp(0.0, double.infinity);
+      if (descPlanilla > 0) {
+        _descuentoController.text = descPlanilla.toStringAsFixed(2);
+      }
+      if (cuotaTotalCombinada > 0 && _descuentoCbController.text.isEmpty) {
+        _descuentoCbController.text = cuotaTotalCombinada.toStringAsFixed(2);
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Análisis de Crédito & Liquidez',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface),
+        ),
+        const SizedBox(height: 12),
+
+        // Streamlined Credit Summary Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF1691D5).withValues(alpha: 0.3), width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'RESUMEN DE CUOTAS Y DEUDA',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                  if (cantidadPendientes > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(
+                        '+$cantidadPendientes préstamos pend.',
+                        style: const TextStyle(color: Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (cantidadPendientes == 0) ...[
+                _buildModalDataRow('Cuota Mensual:', 'S/. ${cuotaMensual.toStringAsFixed(2)}'),
+                const SizedBox(height: 4),
+                _buildModalDataRow('Deuda Pendiente:', 'S/. ${deudaTotal.toStringAsFixed(2)}'),
+              ] else ...[
+                _buildModalDataRow('Cuota Crédito Base:', 'S/. ${cuotaMensual.toStringAsFixed(2)}'),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('(+) Cuota Préstamos Pendientes:', style: TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.bold)),
+                    Text('S/. ${totalCuotaPendientes.toStringAsFixed(2)}', style: const TextStyle(color: Colors.redAccent, fontSize: 13, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Divider(color: Theme.of(context).dividerColor, height: 1),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('(=) CUOTA TOTAL COMBINADA:', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold)),
+                    Text(
+                      'S/. ${cuotaTotalCombinada.toStringAsFixed(2)}',
+                      style: const TextStyle(color: Color(0xFF1691D5), fontSize: 13, fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                _buildModalDataRow('(=) DEUDA TOTAL COMBINADA:', 'S/. ${deudaTotalCombinada.toStringAsFixed(2)}'),
+              ],
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        // Financial Inputs Section
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Theme.of(context).dividerColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'EVALUACIÓN DE LIQUIDEZ',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => _showEditMontoNoAfectoDialog(context),
+                    icon: const Icon(Icons.edit, size: 14, color: Color(0xFF1691D5)),
+                    label: Text(
+                      'No Afecto: S/. ${_montoNoAfectoConfigured.toStringAsFixed(0)}',
+                      style: const TextStyle(color: Color(0xFF1691D5), fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _ingresoController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600),
+                decoration: InputDecoration(
+                  labelText: 'Ingreso Total Mensual (S/)',
+                  labelStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+                  prefixIcon: const Icon(Icons.monetization_on_rounded, color: Color(0xFF1691D5), size: 18),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _descuentoController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600),
+                decoration: InputDecoration(
+                  labelText: 'Retenciones / Descuentos Externos (S/)',
+                  labelStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+                  prefixIcon: const Icon(Icons.subtitles_off_rounded, color: Color(0xFF1691D5), size: 18),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _montoNoAfectoController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600),
+                decoration: InputDecoration(
+                  labelText: 'Ingreso No Afecto / Bonificaciones (S/ - Opcional)',
+                  labelStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+                  prefixIcon: const Icon(Icons.stars_rounded, color: Color(0xFF1691D5), size: 18),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _descuentoCbController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600),
+                      decoration: InputDecoration(
+                        labelText: 'Descuento MultipleCB (S/)',
+                        labelStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+                        prefixIcon: const Icon(Icons.account_balance_rounded, color: Color(0xFF1691D5), size: 18),
+                      ),
+                    ),
+                  ),
+                  if (cuotaTotalCombinada > 0) ...[
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1691D5).withValues(alpha: 0.1),
+                          foregroundColor: const Color(0xFF1691D5),
+                          side: const BorderSide(color: Color(0xFF1691D5), width: 1.2),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        icon: const Icon(Icons.touch_app_rounded, size: 14),
+                        label: Text(
+                          'Usar combinada\nS/. ${cuotaTotalCombinada.toStringAsFixed(2)}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, height: 1.1),
+                        ),
+                        onPressed: () {
+                          _descuentoCbController.text = cuotaTotalCombinada.toStringAsFixed(2);
+                          setState(() {
+                            _calculatedLiquidez = null;
+                          });
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1691D5),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.calculate_rounded, size: 20),
+                  label: const Text('CALCULAR LIQUIDEZ Y EVALUAR', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                  onPressed: () {
+                    final ingresoText = _ingresoController.text.trim();
+                    final descuentoText = _descuentoController.text.trim();
+                    final descuentoCbText = _descuentoCbController.text.trim();
+
+                    if (ingresoText.isEmpty) {
+                      CustomAlert.show(
+                        context,
+                        title: 'Ingresos Requeridos',
+                        message: 'Por favor, ingresa el total de ingresos mensuales.',
+                        type: AlertType.warning,
+                        icon: Icons.monetization_on_rounded,
+                      );
+                      return;
+                    }
+
+                    final totalIngreso = double.tryParse(ingresoText) ?? 0.0;
+                    final totalDescuento = double.tryParse(descuentoText) ?? 0.0;
+                    final descuentoMultiplecb = double.tryParse(descuentoCbText) ?? 0.0;
+
+                    final montoNoAfectoUser = double.tryParse(_montoNoAfectoController.text.trim());
+                    final montoNoAfecto = montoNoAfectoUser ?? _montoNoAfectoConfigured;
+                    final ingresoAjustado = (totalIngreso - montoNoAfecto).clamp(0.0, double.infinity);
+
+                    final bMap = _getBoletaMap(totalIngresos: totalIngreso, totalDescuentos: totalDescuento, descuentoMultiplecb: descuentoMultiplecb);
+                    double liquidez;
+                    if (_evaluacionBoletaPrioridad && bMap != null) {
+                      final res = BoletaPriorityEvaluator.evaluate(
+                        bMap,
+                        isPriorityMode: true,
+                        restarDescuentosIgnorados: _restarDescuentosIgnorados,
+                      );
+                      liquidez = res.liquidezDisponible;
+                    } else {
+                      liquidez = (ingresoAjustado / 2) - (totalDescuento - descuentoMultiplecb);
+                    }
+                    final liquidezcr = (ingresoAjustado / 2) - totalDescuento;
+
+                    setState(() {
+                      _calculatedLiquidez = liquidez;
+
+                      if (descuentoMultiplecb > 0) {
+                        if (liquidez <= 0) {
+                          _evaluationStatus = 'NO TIENE LIQUIDEZ';
+                          _evaluationMessage = 'NO TIENE LIQUIDEZ PARA DESCUENTOS (Exceso de retenciones externas)';
+                          _evaluationColor = Colors.redAccent;
+                        } else if (liquidez < descuentoMultiplecb) {
+                          _evaluationStatus = 'POSIBLE CRÉDITO (REDUCCIÓN DE CUOTA)';
+                          _evaluationMessage = 'Posee descuento activo con MultipleCB (S/. ${descuentoMultiplecb.toStringAsFixed(2)}). Puede refinanciar reduciendo su cuota mensual a un máximo de S/. ${liquidez.toStringAsFixed(2)}.';
+                          _evaluationColor = const Color(0xFFF59E0B);
+                        } else {
+                          _evaluationStatus = 'CRÉDITO O AMPLIACIÓN APROBADO';
+                          _evaluationMessage = '¡Crédito o Ampliación Aprobada! Cuenta con margen para ampliar cuota de hasta +S/. ${liquidezcr.toStringAsFixed(2)}.';
+                          _evaluationColor = const Color(0xFF10B981);
+                        }
+                      } else {
+                        if (liquidez > 0) {
+                          _evaluationStatus = 'APROBADO CON LIQUIDEZ';
+                          _evaluationMessage = '¡El cliente cuenta con liquidez disponible para descuento directo!';
+                          _evaluationColor = const Color(0xFF10B981);
+                        } else {
+                          _evaluationStatus = 'NO TIENE LIQUIDEZ';
+                          _evaluationMessage = 'NO TIENE LIQUIDEZ PARA DESCUENTOS';
+                          _evaluationColor = Colors.redAccent;
+                        }
+                      }
+                    });
+
+                    _showEvaluationResultModal(
+                      context: context,
+                      calculatedLiquidez: liquidez,
+                      evaluationStatus: _evaluationStatus!,
+                      evaluationMessage: _evaluationMessage!,
+                      evaluationColor: _evaluationColor!,
+                      deudaTotalCombinada: deudaTotalCombinada,
+                      totalIngreso: totalIngreso,
+                      montoNoAfecto: montoNoAfecto,
+                      ingresoAjustado: ingresoAjustado,
+                      totalDescuento: totalDescuento,
+                      descuentoMultiplecb: descuentoMultiplecb,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
       ],
     );
   }
@@ -1029,63 +1414,45 @@ extension DashboardTabsMobile on _DashboardScreenState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Mi Perfil',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A2235),
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.02)),
+            border: Border.all(color: Theme.of(context).dividerColor),
           ),
           child: Column(
             children: [
               CircleAvatar(
                 backgroundColor: const Color(0xFF1691D5).withOpacity(0.15),
                 radius: 40,
-                child: const Icon(Icons.person, color: Color(0xFF1691D5), size: 40),
+                child: Icon(Icons.person, color: Color(0xFF1691D5), size: 40),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               Text(
                 authState.username ?? 'Asesor de Crédito',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface),
               ),
-              const SizedBox(height: 4),
-              const Text(
+              SizedBox(height: 4),
+              Text(
                 'Asesor Autorizado CB',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 13),
               ),
-              const SizedBox(height: 24),
-              const Divider(color: Colors.white12),
-              const SizedBox(height: 8),
+              SizedBox(height: 24),
+              Divider(color: Theme.of(context).dividerColor),
+              SizedBox(height: 8),
               _buildProfileRow(Icons.security_rounded, 'Rol de Acceso', authState.role ?? 'Asesor de Campo'),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               _buildProfileRow(Icons.map_rounded, 'Región / Oficina', _userRegion),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               _buildProfileRow(Icons.phone_android_rounded, 'Dispositivo', 'Soporte Offline Activo'),
             ],
           ),
-        ),
-        const SizedBox(height: 24),
-        ElevatedButton.icon(
-          onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (context) => const SedesDownloadScreen()),
-            );
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1691D5),
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          icon: const Icon(Icons.cloud_download_rounded),
-          label: const Text('Descarga Offline por Sede', style: TextStyle(fontWeight: FontWeight.bold)),
         ),
       ],
     );
@@ -1095,11 +1462,11 @@ extension DashboardTabsMobile on _DashboardScreenState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Configuraciones',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         _buildSettingsCardsList(),
       ],
     );

@@ -3,6 +3,42 @@ part of 'dashboard_screen.dart';
 /// Utility functions for _DashboardScreenState.
 extension DashboardUtils on _DashboardScreenState {
 
+  Map<String, dynamic>? _getBoletaMap({
+    double totalIngresos = 0.0,
+    double totalDescuentos = 0.0,
+    double descuentoMultiplecb = 0.0,
+  }) {
+    final pdfBoleta = ref.read(boletaScaneadaProvider);
+    if (pdfBoleta != null) {
+      return {
+        'total_ingresos': pdfBoleta.totales.totalIngresos,
+        'total_descuentos': pdfBoleta.totales.totalDescuentos,
+        'ingresos': pdfBoleta.ingresos.map((i) => {'concepto': i.concepto, 'monto': i.monto}).toList(),
+        'descuentos': pdfBoleta.descuentos.map((d) => {'concepto': d.concepto, 'monto': d.monto}).toList(),
+      };
+    }
+    final qrBoleta = ref.read(boletaQrProvider);
+    if (qrBoleta != null) {
+      return {
+        'total_ingresos': qrBoleta.totalIngresos,
+        'total_descuentos': qrBoleta.totalDescuentos,
+        'ingresos': qrBoleta.ingresos.map((i) => {'concepto': i.concepto, 'monto': i.monto}).toList(),
+        'descuentos': qrBoleta.descuentos.map((d) => {'concepto': d.concepto, 'monto': d.monto}).toList(),
+      };
+    }
+    if (totalIngresos > 0) {
+      return {
+        'total_ingresos': totalIngresos,
+        'total_descuentos': totalDescuentos,
+        'ingresos': [],
+        'descuentos': descuentoMultiplecb > 0
+            ? [{'concepto': 'MULTIPLESCB', 'monto': descuentoMultiplecb}]
+            : [],
+      };
+    }
+    return null;
+  }
+
   double _toDouble(dynamic val) {
     if (val == null) return 0.0;
     if (val is num) return val.toDouble();
@@ -82,6 +118,7 @@ extension DashboardUtils on _DashboardScreenState {
     required String dni,
     required String cliente,
     required double deudaTotal,
+    double cuotaRestada = 0.0,
     required double montoNuevo,
     required int meses,
     required double cuotaCalculada,
@@ -89,7 +126,8 @@ extension DashboardUtils on _DashboardScreenState {
     required String estado,
   }) {
     final date = DateTime.now().toIso8601String().split('T').first;
-    final double totalPagar = deudaTotal + montoNuevo;
+    final double deudaEfectiva = (cuotaRestada > 0) ? (deudaTotal - cuotaRestada).clamp(0.0, double.infinity) : deudaTotal;
+    final double totalPagar = deudaEfectiva + montoNuevo;
     final double cuotaEsperada = cuotaCalculada;
     double lastQuota = cuotaCalculada;
     final bool hasLastQuotaSmaller = meses > 1 && (cuotaEsperada * meses) > totalPagar;
@@ -100,7 +138,7 @@ extension DashboardUtils on _DashboardScreenState {
 
     final buffer = StringBuffer();
     buffer.writeln('📄 SIMULACIÓN DE NUEVO CRÉDITO');
-    buffer.writeln('Cooperativa CB - Campo');
+    buffer.writeln('Cooperativa CB - Creditos');
     buffer.writeln('------------------------------------');
     buffer.writeln('Fecha: $date');
     buffer.writeln('Asesor: $username');
@@ -109,17 +147,22 @@ extension DashboardUtils on _DashboardScreenState {
     buffer.writeln('DNI: $dni');
     buffer.writeln('Deuda actual: S/. ${deudaTotal.toStringAsFixed(2)}');
     buffer.writeln('Monto solicitado: S/. ${montoNuevo.toStringAsFixed(2)}');
+    buffer.writeln('Monto total a pagar: S/. ${totalPagar.toStringAsFixed(2)}');
     buffer.writeln('Plazo solicitado: $meses meses');
     buffer.writeln('------------------------------------');
-    buffer.writeln('Cuota mensual: S/. ${cuotaCalculada.toStringAsFixed(2)}');
+    if (cuotaEsperada.toStringAsFixed(2) == cuotaCalculada.toStringAsFixed(2)) {
+      buffer.writeln('Cuota mensual: S/. ${cuotaCalculada.toStringAsFixed(2)}');
+    } else {
+      buffer.writeln('Cuota mensual anterior: ~S/. ${cuotaEsperada.toStringAsFixed(2)}~');
+      buffer.writeln('*Cuota mensual nueva:* S/. ${cuotaCalculada.toStringAsFixed(2)}');
+    }
     if (hasLastQuotaSmaller) {
       buffer.writeln('Última cuota: S/. ${lastQuota.toStringAsFixed(2)} (Ajuste menor)');
     }
-    buffer.writeln('Liquidez disp.: S/. ${liquidez.toStringAsFixed(2)}');
     buffer.writeln('------------------------------------');
     buffer.writeln('Resultado: $estado');
     buffer.writeln('------------------------------------');
-    buffer.writeln('Generado desde App de Campo CB');
+    buffer.writeln('Generado desde App de Creditos CB');
 
     return buffer.toString();
   }

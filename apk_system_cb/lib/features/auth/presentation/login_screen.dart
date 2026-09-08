@@ -19,6 +19,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _pinFocusNode = FocusNode();
 
   bool _hasBiometricHardware = false;
   bool _canAutoLoginBiometric = false;
@@ -26,7 +27,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   String _biometricLabel = 'Huella Dactilar';
   IconData _biometricIcon = Icons.fingerprint_rounded;
   bool _showPassword = false;
-  String _pinDisplay = '';
+  int _lastPinLength = 0;
 
   // Animation controllers
   late AnimationController _logoController;
@@ -94,6 +95,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       CurvedAnimation(parent: _buttonPulseController, curve: Curves.easeInOut),
     );
 
+    _pinFocusNode.addListener(() {
+      if (mounted) setState(() {});
+    });
+
     Future.delayed(const Duration(milliseconds: 100), () {
       if (mounted) _logoController.forward();
     });
@@ -110,6 +115,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     _buttonPulseController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
+    _pinFocusNode.dispose();
     super.dispose();
   }
 
@@ -298,7 +304,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1420),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(
         children: [
           // Animated gradient background
@@ -307,7 +313,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             builder: (context, child) {
               return CustomPaint(
                 size: Size(size.width, size.height),
-                painter: _BackgroundPainter(_bgAnim.value),
+                painter: _BackgroundPainter(_bgAnim.value, Theme.of(context).scaffoldBackgroundColor),
               );
             },
           ),
@@ -443,16 +449,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        color: Colors.white.withValues(alpha: 0.05),
+        color: Theme.of(context).cardColor,
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.1),
+          color: Theme.of(context).dividerColor,
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 40,
-            offset: const Offset(0, 16),
+            color: Colors.black.withValues(alpha: 0.15),
+            blurRadius: 30,
+            offset: const Offset(0, 12),
           ),
         ],
       ),
@@ -475,10 +481,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Text(
+                  Text(
                     'Iniciar Sesión',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
@@ -503,41 +509,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               ),
               const SizedBox(height: 16),
 
-              // Password Field
-              _buildTextField(
-                controller: _passwordController,
-                label: 'PIN de Acceso',
-                hint: '• • • • • •',
-                icon: Icons.lock_outline_rounded,
-                obscureText: !_showPassword,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                suffixIcon: IconButton(
-                  onPressed: () => setState(() => _showPassword = !_showPassword),
-                  icon: Icon(
-                    _showPassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                    color: const Color(0xFF64748B),
-                    size: 20,
-                  ),
-                ),
-                onChanged: (val) => setState(() => _pinDisplay = val),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Por favor ingresa tu PIN de acceso';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 10),
-
-              // PIN dots indicator
-              if (_pinDisplay.isNotEmpty)
-                _buildPinIndicator(),
-              if (_pinDisplay.isNotEmpty)
-                const SizedBox(height: 12),
+              // 6-Digit PIN Boxes Input
+              _buildPinSection(),
+              const SizedBox(height: 18),
 
               const SizedBox(height: 6),
 
@@ -547,6 +521,165 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildPinSection() {
+    final text = _passwordController.text;
+    final isFocused = _pinFocusNode.hasFocus;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.lock_outline_rounded, color: const Color(0xFF1691D5), size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  'PIN de Acceso',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            InkWell(
+              onTap: () => setState(() => _showPassword = !_showPassword),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      _showPassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                      color: const Color(0xFF64748B),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _showPassword ? 'Ocultar' : 'Mostrar',
+                      style: const TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // 6 Interactive Digit Boxes with Stacked hidden TextFormField
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            GestureDetector(
+              onTap: () => _pinFocusNode.requestFocus(),
+              behavior: HitTestBehavior.opaque,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: List.generate(6, (index) {
+                  final isFilled = index < text.length;
+                  final isCurrent = isFocused &&
+                      (index == text.length || (index == 5 && text.length == 6));
+
+                  final char = isFilled
+                      ? (_showPassword ? text[index] : '●')
+                      : '';
+
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    curve: Curves.easeOut,
+                    width: 46,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: isFilled
+                          ? const Color(0xFF1691D5).withValues(alpha: 0.1)
+                          : Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isCurrent
+                            ? const Color(0xFF1691D5)
+                            : (isFilled
+                                ? const Color(0xFF1691D5).withValues(alpha: 0.5)
+                                : Theme.of(context).dividerColor),
+                        width: isCurrent ? 2.0 : 1.2,
+                      ),
+                      boxShadow: isCurrent
+                          ? [
+                              BoxShadow(
+                                color: const Color(0xFF1691D5).withValues(alpha: 0.35),
+                                blurRadius: 10,
+                                spreadRadius: 1,
+                              )
+                            ]
+                          : null,
+                    ),
+                    child: Center(
+                      child: Text(
+                        char,
+                        style: TextStyle(
+                          color: isFilled
+                              ? (_showPassword
+                                  ? Theme.of(context).colorScheme.onSurface
+                                  : const Color(0xFF1691D5))
+                              : Theme.of(context).textTheme.bodySmall?.color,
+                          fontSize: _showPassword ? 20 : 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+
+            // Invisible TextFormField for focusing, typing, backspace, pasted code & form validation
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0.0,
+                child: TextFormField(
+                  controller: _passwordController,
+                  focusNode: _pinFocusNode,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  onChanged: (val) {
+                    if (val.length < _lastPinLength) {
+                      // Se presionó borrar: se reinicia todo el PIN desde 0
+                      _passwordController.clear();
+                      _lastPinLength = 0;
+                    } else {
+                      _lastPinLength = _passwordController.text.length;
+                      if (_passwordController.text.length == 6) {
+                        // Al completar los 6 dígitos, oculta el teclado automáticamente
+                        _pinFocusNode.unfocus();
+                        FocusScope.of(context).unfocus();
+                      }
+                    }
+                    setState(() {});
+                  },
+                  validator: (value) {
+                    if (value == null || value.trim().length < 6) {
+                      return 'Por favor ingresa tu PIN completo de 6 dígitos';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -568,67 +701,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
       onChanged: onChanged,
-      style: const TextStyle(color: Colors.white, fontSize: 15),
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 15),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.2), fontSize: 13),
-        labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+        hintStyle: TextStyle(
+          color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)).withValues(alpha: 0.6),
+          fontSize: 13,
+        ),
+        labelStyle: TextStyle(
+          color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)),
+          fontSize: 13,
+        ),
         prefixIcon: Icon(icon, color: const Color(0xFF1691D5), size: 20),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
+        fillColor: Theme.of(context).cardColor,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF1691D5), width: 1.5),
+          borderSide: BorderSide(color: Color(0xFF1691D5), width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Colors.redAccent),
+          borderSide: BorderSide(color: Colors.redAccent),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+          borderSide: BorderSide(color: Colors.redAccent, width: 1.5),
         ),
         errorStyle: const TextStyle(color: Colors.redAccent, fontSize: 11),
       ),
       validator: validator,
-    );
-  }
-
-  Widget _buildPinIndicator() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(6, (i) {
-        final filled = i < _pinDisplay.length;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          margin: const EdgeInsets.symmetric(horizontal: 5),
-          width: filled ? 12 : 10,
-          height: filled ? 12 : 10,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: filled
-                ? const Color(0xFF1691D5)
-                : Colors.white.withValues(alpha: 0.15),
-            boxShadow: filled
-                ? [
-                    BoxShadow(
-                      color: const Color(0xFF1691D5).withValues(alpha: 0.5),
-                      blurRadius: 8,
-                      spreadRadius: 1,
-                    )
-                  ]
-                : null,
-          ),
-        );
-      }),
     );
   }
 
@@ -705,15 +813,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         if (_hasBiometricHardware) ...[
           Row(
             children: [
-              Expanded(child: Divider(color: Colors.white.withValues(alpha: 0.1))),
+              Expanded(child: Divider(color: Theme.of(context).dividerColor)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
                   'o continúa con',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 12),
+                  style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 12),
                 ),
               ),
-              Expanded(child: Divider(color: Colors.white.withValues(alpha: 0.1))),
+              Expanded(child: Divider(color: Theme.of(context).dividerColor)),
             ],
           ),
           const SizedBox(height: 16),
@@ -791,7 +899,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               textAlign: TextAlign.center,
               text: TextSpan(
                 text: '¿Nuevo asesor? ',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13),
+                style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 13),
                 children: const [
                   TextSpan(
                     text: 'Registrar cuenta',
@@ -815,14 +923,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 // Custom painter for animated background
 class _BackgroundPainter extends CustomPainter {
   final double t;
-  _BackgroundPainter(this.t);
+  final Color bgColor;
+  _BackgroundPainter(this.t, this.bgColor);
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Deep navy base
+    // Dynamic theme base
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
-      Paint()..color = const Color(0xFF0F1420),
+      Paint()..color = bgColor,
     );
 
     // Glowing orb — top right

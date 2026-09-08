@@ -2,16 +2,27 @@ import 'package:flutter/material.dart';
 
 class ArcProgressPainter extends CustomPainter {
   final double progress;
-  final Color progressColor;
+  final Color? progressColor;
   final Color backgroundColor;
   final double strokeWidth;
 
   ArcProgressPainter({
     required this.progress,
-    required this.progressColor,
+    this.progressColor,
     required this.backgroundColor,
     this.strokeWidth = 8.0,
   });
+
+  Color getEffectiveColor() {
+    if (progressColor != null) return progressColor!;
+    if (progress < 0.25) {
+      return Colors.redAccent;
+    } else if (progress < 0.50) {
+      return const Color(0xFFF59E0B);
+    } else {
+      return const Color(0xFF10B981);
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -28,8 +39,9 @@ class ArcProgressPainter extends CustomPainter {
 
     // Draw active progress arc
     if (progress > 0) {
+      final activeColor = getEffectiveColor();
       final progressPaint = Paint()
-        ..color = progressColor
+        ..color = activeColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.round;

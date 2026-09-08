@@ -6,10 +6,11 @@ from jose import jwt
 from datetime import datetime, timedelta
 import bcrypt
 
+import httpx
 from sqlalchemy.orm import selectinload
 from app.database import get_db
-from app.models import Usuario, Role, Sede
-from app.schemas import LoginRequest, TokenResponse, UsuarioCreate, UsuarioResponse
+from app.models import Usuario, Role, Sede, Cliente, Telefono
+from app.schemas import LoginRequest, TokenResponse, UsuarioCreate, UsuarioResponse, ClientRegisterRequest, VerifyDniRequest
 from app.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -57,9 +58,19 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
             detail="Usuario inactivo"
         )
     
-    # Device binding & locking security check
+    # Device binding & locking security check (Strict 1-to-1 binding)
     if payload.dispositivo_id:
         if not user.dispositivo_id:
+            # Verify that this device hardware ID is NOT already claimed by another user
+            result_device_owner = await db.execute(
+                select(Usuario).filter(Usuario.dispositivo_id == payload.dispositivo_id, Usuario.id != user.id)
+            )
+            device_owner = result_device_owner.scalars().first()
+            if device_owner:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Este celular ya se encuentra vinculado a la cuenta de otro cliente. Cada teléfono solo puede estar registrado a una sola cuenta."
+                )
             # Bind user to this unique device hardware ID
             user.dispositivo_id = payload.dispositivo_id
             if payload.dispositivo:
@@ -69,7 +80,7 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
             # Attempting login from a DIFFERENT mobile device
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Acceso denegado: Tu usuario está vinculado a otro teléfono registrado. Solicita a tu administrador la desvinculación de tu equipo anterior."
+                detail="Acceso denegado: Tu DNI está vinculado a otro teléfono registrado. Solicita a tu sede la desvinculación de tu equipo anterior."
             )
 
     # Get user role name
@@ -89,7 +100,8 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
         "role": role_name,
         "sede": sede_name,
         "sede_id": user.sede_id,
-        "user_id": user.id
+        "user_id": user.id,
+        "nombre_completo": user.nombre_completo
     }
 
 @router.post("/register", response_model=UsuarioResponse, status_code=status.HTTP_201_CREATED)
@@ -183,17 +195,179 @@ async def unbind_user_device(user_id: int, db: AsyncSession = Depends(get_db)):
         "message": f"Dispositivo desvinculado con éxito para el usuario '{user.username}'. Podrá vincular su nuevo teléfono al iniciar sesión."
     }
 
-@router.get("/me", response_model=UsuarioResponse)
-async def get_current_user_profile(username: str, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Usuario)
-        .options(selectinload(Usuario.role), selectinload(Usuario.sede))
-        .filter(Usuario.username == username)
+@router.post("/client-register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+async def client_register(payload: ClientRegisterRequest, db: AsyncSession = Depends(get_db)):
+    # Check if this physical device ID is ALREADY claimed by another DNI
+    if payload.dispositivo_id:
+        result_device_claim = await db.execute(
+            select(Usuario).filter(Usuario.dispositivo_id == payload.dispositivo_id, Usuario.dni != payload.dni)
+        )
+        existing_device_owner = result_device_claim.scalars().first()
+        if existing_device_owner:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Este celular ya se encuentra vinculado a la cuenta de otro cliente (DNI " + existing_device_owner.dni + "). Cada socio debe registrarse desde su propio teléfono."
+            )
+
+    # 1. Check if user with this DNI already exists
+    result_existing = await db.execute(select(Usuario).filter(Usuario.dni == payload.dni))
+    existing_user = result_existing.scalars().first()
+
+    if existing_user:
+        # Check single mobile device binding
+        if payload.dispositivo_id and existing_user.dispositivo_id and existing_user.dispositivo_id != payload.dispositivo_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Este DNI ya está registrado en otro celular. Si cambiaste o perdiste tu equipo, acércate a una sede para habilitar tu nuevo teléfono."
+            )
+        # Update PIN / Device for existing user
+        existing_user.hashed_password = get_password_hash(payload.pin)
+        if payload.dispositivo_id:
+            existing_user.dispositivo_id = payload.dispositivo_id
+        if payload.dispositivo:
+            existing_user.dispositivo = payload.dispositivo
+        await db.commit()
+        user_to_login = existing_user
+    else:
+        # Get or create role 'cliente'
+        result_role = await db.execute(select(Role).filter(Role.nombre == "cliente"))
+        role_cliente = result_role.scalars().first()
+        if not role_cliente:
+            role_cliente = Role(nombre="cliente", descripcion="Socio / Cliente de la entidad")
+            db.add(role_cliente)
+            await db.flush()
+
+        # Create new Usuario record
+        new_user = Usuario(
+            username=payload.dni,
+            dni=payload.dni,
+            nombre_completo=f"CLIENTE {payload.dni}",
+            hashed_password=get_password_hash(payload.pin),
+            role_id=role_cliente.id,
+            activo=True,
+            dispositivo=payload.dispositivo,
+            dispositivo_id=payload.dispositivo_id
+        )
+        db.add(new_user)
+        await db.commit()
+        user_to_login = new_user
+
+    # Also update/create Cliente and Telefono record
+    result_cli = await db.execute(select(Cliente).filter(Cliente.dni == payload.dni))
+    cliente = result_cli.scalars().first()
+    if cliente:
+        if payload.celular:
+            # Update phone
+            result_tel = await db.execute(select(Telefono).filter(Telefono.cliente_id == cliente.id))
+            tel = result_tel.scalars().first()
+            if tel:
+                tel.numero = payload.celular
+            else:
+                db.add(Telefono(cliente_id=cliente.id, numero=payload.celular, tipo="Celular"))
+            await db.commit()
+    
+    access_token = create_access_token(
+        data={"sub": user_to_login.username, "role": "cliente", "id": user_to_login.id}
     )
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "username": user_to_login.username,
+        "role": "cliente",
+        "sede": "Pucallpa (Central)",
+        "sede_id": 1,
+        "user_id": user_to_login.id
+    }
+
+@router.put("/users/{user_id}/unbind-device", status_code=status.HTTP_200_OK)
+async def unbind_device_put(user_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Usuario).filter(Usuario.id == user_id))
     user = result.scalars().first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Usuario no encontrado"
         )
-    return user
+
+    user.dispositivo = None
+    user.dispositivo_id = None
+    await db.commit()
+    return {
+        "status": "ok",
+        "message": f"Dispositivo desvinculado con éxito para DNI {user.dni}. El cliente podrá vincular su nuevo celular."
+    }
+
+@router.post("/verify-dni", status_code=status.HTTP_200_OK)
+async def verify_dni_jamuywasi(payload: VerifyDniRequest):
+    dni = payload.dni.strip()
+    print(f"\n🔍 [BACKEND VERIFICACIÓN DNI] Solicitando evaluación para DNI: {dni}...")
+    if not dni or len(dni) != 8 or not dni.isdigit():
+        print(f"❌ [BACKEND VERIFICACIÓN DNI FAIL] DNI no tiene 8 dígitos numéricos: '{dni}'")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ingresa un DNI de 8 dígitos numéricos válido."
+        )
+    
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/json"
+    }
+    
+    try:
+        t0 = datetime.now()
+        timeout_config = httpx.Timeout(60.0, connect=15.0)
+        async with httpx.AsyncClient(timeout=timeout_config, verify=False) as client:
+            print(f"🌐 [BACKEND GET Jamuywasi] GET https://gnsis-api.jamuywasi.com/api/historial/{dni} (Timeout max: 60s)")
+            res_historial = await client.get(f"https://gnsis-api.jamuywasi.com/api/historial/{dni}", headers=headers)
+            
+            elapsed = (datetime.now() - t0).total_seconds()
+            print(f"⏱️ [BACKEND Jamuywasi] Respuesta recibida en {elapsed:.2f}s para DNI {dni} (Status: {res_historial.status_code})")
+
+            if res_historial.status_code != 200:
+                print(f"⚠️ [BACKEND Jamuywasi ERROR] HTTP Status: {res_historial.status_code}")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"No se pudo consultar el historial del DNI {dni} en la entidad."
+                )
+            
+            data_historial = res_historial.json()
+            success = data_historial and (data_historial.get("success") is True or data_historial.get("success") == "true")
+
+            if not success:
+                print(f"⛔ [BACKEND VERIFICACIÓN DNI RECHAZADO] DNI {dni} - success=False (Sin historial previo en Jamuywasi)")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"No registras historial previo como cliente de la entidad (DNI {dni}). Por favor acércate a una de nuestras sedes para solicitar tu evaluación crediticia."
+                )
+            
+            # Extract client full name from historial response
+            nombre_completo = "SOCIO EVALUADO"
+            celular = ""
+            
+            if data_historial.get("creditos_actuales") and len(data_historial["creditos_actuales"]) > 0:
+                cred = data_historial["creditos_actuales"][0]
+                nombre_completo = cred.get("cliente", nombre_completo)
+                celular = str(cred.get("telefono", "")) if cred.get("telefono") else ""
+            elif data_historial.get("creditos_historial") and len(data_historial["creditos_historial"]) > 0:
+                cred = data_historial["creditos_historial"][0]
+                nombre_completo = cred.get("cliente", nombre_completo)
+                celular = str(cred.get("telefono", "")) if cred.get("telefono") else ""
+
+            print(f"✅ [BACKEND VERIFICACIÓN DNI EXITOSA] DNI: {dni} | Titular: {nombre_completo} | Teléfono: {celular}")
+
+            return {
+                "success": True,
+                "dni": dni,
+                "nombre_completo": nombre_completo,
+                "celular": celular,
+                "message": "DNI verificado con éxito en la entidad."
+            }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"💥 [BACKEND VERIFICACIÓN DNI EXCEPTION] Error: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Error de conexión con el servidor de evaluación: {str(e)}"
+        )

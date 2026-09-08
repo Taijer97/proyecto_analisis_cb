@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/boleta_model.dart';
+import '../domain/boleta_priority_evaluator.dart';
 import '../providers/boleta_providers.dart';
+import '../providers/boleta_qr_provider.dart';
 
 /// Hoja de revisión que muestra los datos extraídos de la boleta.
 /// Permite al usuario verificar y confirmar antes de usar en la evaluación.
@@ -17,14 +19,32 @@ class BoletaReviewSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final prioAsync = ref.watch(evaluacionBoletaPrioridadProvider);
+    final restarAsync = ref.watch(restarDescuentosIgnoradosProvider);
+    final bool isPriorityMode = prioAsync.asData?.value ?? false;
+    final bool restarIgnorados = restarAsync.asData?.value ?? false;
+
+    final Map<String, dynamic> boletaMap = {
+      'total_ingresos': boleta.totales.totalIngresos,
+      'total_descuentos': boleta.totales.totalDescuentos,
+      'ingresos': boleta.ingresos.map((i) => {'concepto': i.concepto, 'monto': i.monto}).toList(),
+      'descuentos': boleta.descuentos.map((d) => {'concepto': d.concepto, 'monto': d.monto}).toList(),
+    };
+
+    final evalResult = BoletaPriorityEvaluator.evaluate(
+      boletaMap,
+      isPriorityMode: isPriorityMode,
+      restarDescuentosIgnorados: restarIgnorados,
+    );
+
     return DraggableScrollableSheet(
       initialChildSize: 0.92,
       minChildSize: 0.6,
       maxChildSize: 0.96,
       builder: (_, controller) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF1A2235),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           child: Column(
@@ -34,7 +54,7 @@ class BoletaReviewSheet extends ConsumerWidget {
                 margin: const EdgeInsets.only(top: 12, bottom: 8),
                 width: 40, height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: Theme.of(context).dividerColor,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -47,25 +67,25 @@ class BoletaReviewSheet extends ConsumerWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1691D5).withOpacity(0.15),
+                        color: const Color(0xFF1691D5).withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.document_scanner_rounded, color: Color(0xFF1691D5), size: 22),
+                      child: Icon(Icons.document_scanner_rounded, color: Color(0xFF1691D5), size: 22),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Datos Detectados',
-                            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                            style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                           Text(
                             boleta.encabezado.periodo.isNotEmpty
                                 ? '${boleta.encabezado.periodo} · ${boleta.encabezado.ugel}'
                                 : 'Boleta de Pago MINEDU',
-                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                            style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65), fontSize: 12),
                           ),
                         ],
                       ),
@@ -75,8 +95,8 @@ class BoletaReviewSheet extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: validation.isValid
-                            ? Colors.teal.withOpacity(0.15)
-                            : Colors.redAccent.withOpacity(0.15),
+                            ? Colors.teal.withValues(alpha: 0.15)
+                            : Colors.redAccent.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
@@ -87,7 +107,7 @@ class BoletaReviewSheet extends ConsumerWidget {
                             size: 14,
                             color: validation.isValid ? Colors.teal : Colors.redAccent,
                           ),
-                          const SizedBox(width: 4),
+                          SizedBox(width: 4),
                           Text(
                             validation.isValid ? 'Válida' : 'Con errores',
                             style: TextStyle(
@@ -103,7 +123,7 @@ class BoletaReviewSheet extends ConsumerWidget {
                 ),
               ),
 
-              const Divider(color: Colors.white10, height: 1),
+              Divider(color: Theme.of(context).dividerColor, height: 1),
 
               // Contenido scrollable
               Expanded(
@@ -111,6 +131,31 @@ class BoletaReviewSheet extends ConsumerWidget {
                   controller: controller,
                   padding: const EdgeInsets.all(20),
                   children: [
+                    // Badge modo prioridad si esta activo
+                    if (evalResult.isPriorityMode) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          children: const [
+                            Icon(Icons.bolt_rounded, color: Color(0xFF10B981), size: 18),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Modo Evaluación por Prioridad Activo',
+                                style: TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
                     // Errores y warnings
                     if (validation.errors.isNotEmpty) ...[
                       _buildAlertBox(
@@ -119,7 +164,7 @@ class BoletaReviewSheet extends ConsumerWidget {
                         title: 'Errores detectados',
                         items: validation.errors,
                       ),
-                      const SizedBox(height: 12),
+                      SizedBox(height: 12),
                     ],
                     if (validation.warnings.isNotEmpty) ...[
                       _buildAlertBox(
@@ -128,68 +173,95 @@ class BoletaReviewSheet extends ConsumerWidget {
                         title: 'Advertencias',
                         items: validation.warnings,
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: 16),
+                    ],
+
+                    // Ingresos Excluidos alert box (modo prioridad)
+                    if (evalResult.ingresosExcluidosDetalle.isNotEmpty) ...[
+                      _buildAlertBox(
+                        icon: Icons.money_off_rounded,
+                        color: Colors.deepOrangeAccent,
+                        title: 'Ingresos No Permanentes Excluidos (S/ ${evalResult.ingresosExcluidosMonto.toStringAsFixed(2)})',
+                        items: evalResult.ingresosExcluidosDetalle.map((e) => '${e.concepto}: S/ ${e.monto.toStringAsFixed(2)} (${e.motivo})').toList(),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Descuentos Ignorados por menor prioridad alert box (modo prioridad)
+                    if (evalResult.descuentosIgnoradosDetalle.isNotEmpty) ...[
+                      _buildAlertBox(
+                        icon: Icons.shield_outlined,
+                        color: Colors.amber,
+                        title: 'Descuentos Ignorados por Menor Prioridad (S/ ${evalResult.descuentosIgnoradosMonto.toStringAsFixed(2)})',
+                        items: evalResult.descuentosIgnoradosDetalle.map((d) => '${d.concepto}: S/ ${d.monto.toStringAsFixed(2)} (${d.motivo})').toList(),
+                      ),
+                      const SizedBox(height: 12),
                     ],
 
                     // Datos personales
                     _buildSection(
+                      context,
                       icon: Icons.person_rounded,
                       title: 'Datos Personales',
                       children: [
-                        _buildRow('Apellidos', boleta.persona.apellidos),
-                        _buildRow('Nombres', boleta.persona.nombres),
-                        _buildRow('DNI', boleta.persona.dni,
+                        _buildRow(context, 'Apellidos', boleta.persona.apellidos),
+                        _buildRow(context, 'Nombres', boleta.persona.nombres),
+                        _buildRow(context, 'DNI', boleta.persona.dni,
                             isValid: RegExp(r'^\d{8}$').hasMatch(boleta.persona.dni)),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
 
                     // Datos laborales
                     _buildSection(
+                      context,
                       icon: Icons.work_rounded,
                       title: 'Datos Laborales',
                       children: [
-                        _buildRow('Centro de Trabajo', boleta.laboral.centroTrabajo),
-                        _buildRow('Cargo', boleta.laboral.cargo),
-                        _buildRow('Tipo Servidor', boleta.laboral.tipoServidor),
-                        _buildRow('Régimen', boleta.laboral.regimenLaboral),
-                        _buildRow('Pensión', boleta.laboral.regimenPensionario),
+                        _buildRow(context, 'Centro de Trabajo', boleta.laboral.centroTrabajo),
+                        _buildRow(context, 'Cargo', boleta.laboral.cargo),
+                        _buildRow(context, 'Tipo Servidor', boleta.laboral.tipoServidor),
+                        _buildRow(context, 'Régimen', boleta.laboral.regimenLaboral),
+                        _buildRow(context, 'Pensión', boleta.laboral.regimenPensionario),
                         if (boleta.laboral.vinculoTermino.isNotEmpty)
-                          _buildRow('Término contrato', boleta.laboral.vinculoTermino,
+                          _buildRow(context, 'Término contrato', boleta.laboral.vinculoTermino,
                               highlight: boleta.laboral.esContratado),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
 
                     // Ingresos
                     _buildSection(
+                      context,
                       icon: Icons.trending_up_rounded,
                       title: 'Ingresos',
                       trailing: 'S/ ${boleta.totales.totalIngresos.toStringAsFixed(2)}',
                       children: boleta.ingresos.map((i) =>
-                        _buildRow(i.concepto, 'S/ ${i.monto.toStringAsFixed(2)}')
+                        _buildRow(context, i.concepto, 'S/ ${i.monto.toStringAsFixed(2)}')
                       ).toList(),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
 
                     // Descuentos
                     _buildSection(
+                      context,
                       icon: Icons.trending_down_rounded,
                       title: 'Descuentos',
                       trailing: 'S/ ${boleta.totales.totalDescuentos.toStringAsFixed(2)}',
                       children: boleta.descuentos.map((d) =>
                         _buildRow(
+                          context,
                           d.concepto,
                           'S/ ${d.monto.toStringAsFixed(2)}',
                           badge: _tipoDescuentoBadge(d.tipo),
                         )
                       ).toList(),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
 
                     // Totales — tarjeta destacada
-                    _buildTotalesCard(boleta),
-                    const SizedBox(height: 24),
+                    _buildTotalesCard(context, boleta, evalResult),
+                    SizedBox(height: 24),
                   ],
                 ),
               ),
@@ -197,25 +269,25 @@ class BoletaReviewSheet extends ConsumerWidget {
               // Botones inferiores
               Container(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF0F1420),
-                  border: Border(top: BorderSide(color: Colors.white10)),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
                 ),
                 child: Row(
                   children: [
                     Expanded(
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white54,
-                          side: const BorderSide(color: Colors.white24),
+                          foregroundColor: Theme.of(context).colorScheme.onSurface,
+                          side: BorderSide(color: Theme.of(context).dividerColor),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                         onPressed: () => Navigator.pop(context),
-                        child: const Text('Descartar'),
+                        child: Text('Descartar'),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
                     Expanded(
                       flex: 2,
                       child: ElevatedButton.icon(
@@ -225,20 +297,106 @@ class BoletaReviewSheet extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        icon: const Icon(Icons.analytics_rounded, size: 20),
-                        label: const Text(
-                          'Usar en Evaluación',
+                        icon: Icon(Icons.analytics_rounded, size: 20),
+                        label: Text(
+                          'Usar',
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        onPressed: () {
+                        onPressed: () async {
+                          final datos = boleta.toBoletaDatos();
+                          if (datos.esAntigua) {
+                            final bool? continuar = await showDialog<bool>(
+                              context: context,
+                              barrierDismissible: false,
+                              builder: (ctx) => AlertDialog(
+                                backgroundColor: Theme.of(context).cardColor,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                  side: BorderSide(color: Colors.amber.withValues(alpha: 0.3)),
+                                ),
+                                title: Row(
+                                  children: [
+                                    const Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 28),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Alerta: Boleta Antigua',
+                                        style: TextStyle(
+                                          color: Theme.of(context).colorScheme.onSurface,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                content: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'La boleta PDF corresponde al periodo "${boleta.encabezado.periodo}", la cual tiene 2 meses o más de antigüedad.',
+                                      style: TextStyle(
+                                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: Colors.amber.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+                                      ),
+                                      child: const Text(
+                                        '⚠️ Se recomienda solicitar al docente la boleta del mes actual o anterior para una evaluación válida.',
+                                        style: TextStyle(
+                                          color: Colors.amber,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: Text(
+                                      'Cancelar',
+                                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
+                                    ),
+                                  ),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.amber,
+                                      foregroundColor: Colors.black,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text(
+                                      'Usar de todos modos',
+                                      style: TextStyle(fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (continuar != true) return;
+                          }
+
                           // Guardar boleta en el provider global
                           ref.read(boletaScaneadaProvider.notifier).set(boleta);
-                          // Cerrar el scanner y la revisión
+                          ref.read(boletaQrProvider.notifier).setBoleta(datos);
+                          // Cerrar la revisión y el scanner/upload screen retornando true
                           Navigator.of(context).pop(); // cierra review sheet
-                          Navigator.of(context).pop(); // cierra scanner screen
+                          Navigator.of(context).pop(true); // cierra scanner/upload screen retornando true
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('✅ Datos cargados. Abre el evaluador de liquidez.'),
+                              content: Text('✅ Datos cargados en la evaluación.'),
                               backgroundColor: Colors.teal,
                               duration: Duration(seconds: 4),
                             ),
@@ -260,36 +418,38 @@ class BoletaReviewSheet extends ConsumerWidget {
   // Helpers de UI
   // ---------------------------------------------------------------------------
 
-  Widget _buildSection({
+  Widget _buildSection(BuildContext context, {
     required IconData icon,
     required String title,
-    required List<Widget> children,
     String? trailing,
+    required List<Widget> children,
   }) {
     return Container(
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F1420),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Theme.of(context).dividerColor),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: [
                 Icon(icon, size: 16, color: const Color(0xFF1691D5)),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Text(title,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
                     )),
                 if (trailing != null) ...[
                   const Spacer(),
                   Text(trailing,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Color(0xFF1691D5),
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -298,16 +458,16 @@ class BoletaReviewSheet extends ConsumerWidget {
               ],
             ),
           ),
-          const Divider(color: Colors.white10, height: 1),
+          Divider(color: Theme.of(context).dividerColor, height: 1),
           ...children,
         ],
       ),
     );
   }
 
-  Widget _buildRow(String label, String value,
+  Widget _buildRow(BuildContext context, String label, String value,
       {bool? isValid, bool highlight = false, String? badge}) {
-    Color valueColor = Colors.white;
+    Color valueColor = Theme.of(context).colorScheme.onSurface;
     if (isValid == false) valueColor = Colors.redAccent;
     if (highlight) valueColor = Colors.amber;
 
@@ -319,7 +479,7 @@ class BoletaReviewSheet extends ConsumerWidget {
           SizedBox(
             width: 130,
             child: Text(label,
-                style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65), fontSize: 12)),
           ),
           Expanded(
             child: Row(
@@ -334,16 +494,16 @@ class BoletaReviewSheet extends ConsumerWidget {
                       )),
                 ),
                 if (badge != null) ...[
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: Colors.white10,
+                      color: Theme.of(context).dividerColor,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(badge,
-                        style: const TextStyle(
-                          color: Colors.white54,
+                        style: TextStyle(
+                          color: Theme.of(context).textTheme.bodySmall?.color,
                           fontSize: 10,
                         )),
                   ),
@@ -356,52 +516,77 @@ class BoletaReviewSheet extends ConsumerWidget {
     );
   }
 
-  Widget _buildTotalesCard(BoletaModel boleta) {
+  Widget _buildTotalesCard(BuildContext context, BoletaModel boleta, BoletaEvaluationResult evalResult) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xFF1691D5).withOpacity(0.15),
-            const Color(0xFF0F1420),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF1691D5).withOpacity(0.3)),
+        border: Border.all(
+          color: evalResult.isPriorityMode
+              ? const Color(0xFF10B981).withValues(alpha: 0.5)
+              : const Color(0xFF1691D5).withValues(alpha: 0.3),
+        ),
       ),
       child: Column(
         children: [
-          const Text('RESUMEN FINANCIERO',
-              style: TextStyle(
-                color: Color(0xFF1691D5),
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-              )),
+          Text(
+            evalResult.isPriorityMode ? 'EVALUACIÓN POR PRIORIDAD DE BOLETA' : 'RESUMEN FINANCIERO TRADICIONAL',
+            style: TextStyle(
+              color: evalResult.isPriorityMode ? const Color(0xFF10B981) : const Color(0xFF1691D5),
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.2,
+            ),
+          ),
           const SizedBox(height: 12),
-          _buildTotalRow('Total Ingresos', boleta.totales.totalIngresos, Colors.teal),
-          _buildTotalRow('Total Descuentos', boleta.totales.totalDescuentos, Colors.redAccent),
-          const Divider(color: Colors.white12, height: 20),
-          _buildTotalRow('Total Líquido', boleta.totales.totalLiquido, Colors.white,
-              big: true),
-          const SizedBox(height: 8),
-          _buildTotalRow('Afecto a Cargas Soc.', boleta.totales.afectoCargas,
-              const Color(0xFF1691D5)),
+          _buildTotalRow(context, 'Total Ingresos Boleta', boleta.totales.totalIngresos, Colors.teal),
+          if (evalResult.isPriorityMode && evalResult.ingresosExcluidosMonto > 0)
+            _buildTotalRow(context, '(-) Ingresos No Permanentes', evalResult.ingresosExcluidosMonto, Colors.deepOrangeAccent),
+          if (evalResult.isPriorityMode)
+            _buildTotalRow(context, 'Total Ingresos Válidos Netos', evalResult.ingresosValidos, Colors.teal, big: true),
+          Divider(color: Theme.of(context).dividerColor, height: 16),
+          if (evalResult.isPriorityMode) ...[
+            _buildTotalRow(context, '(-) Descuentos de Ley (Restan al Ingreso)', evalResult.descuentosLeyMonto, Colors.redAccent),
+            _buildTotalRow(context, 'Ingreso Neto Remanente tras Ley', evalResult.ingresoNetoTrasLey, Colors.teal),
+            Divider(color: Theme.of(context).dividerColor, height: 16),
+            _buildTotalRow(context, 'Capacidad Base (50% Neto tras Ley)', evalResult.capacidadBase, const Color(0xFF1691D5)),
+            if (evalResult.descuentosPreviosNoLeyMonto > 0)
+              _buildTotalRow(context, '(-) Descuentos Previos a MultipleCB', evalResult.descuentosPreviosNoLeyMonto, Colors.orangeAccent),
+            if (evalResult.descuentoMultipleCB > 0)
+              _buildTotalRow(context, '(-) Descuento MultipleCB', evalResult.descuentoMultipleCB, Colors.purpleAccent),
+            if (evalResult.descuentosIgnoradosMonto > 0)
+              _buildTotalRow(context, ' (i) Descuentos Ignorados (Menor Prio.)', evalResult.descuentosIgnoradosMonto, Colors.amber),
+            Divider(color: Theme.of(context).dividerColor, height: 20),
+            _buildTotalRow(
+              context,
+              'LIQUIDEZ DISPONIBLE FINAL',
+              evalResult.liquidezDisponible,
+              evalResult.liquidezDisponible > 0 ? const Color(0xFF10B981) : Colors.redAccent,
+              big: true,
+            ),
+          ] else ...[
+            _buildTotalRow(context, 'Total Descuentos', boleta.totales.totalDescuentos, Colors.redAccent),
+            Divider(color: Theme.of(context).dividerColor, height: 20),
+            _buildTotalRow(context, 'Total Líquido', boleta.totales.totalLiquido, Theme.of(context).colorScheme.onSurface,
+                big: true),
+            SizedBox(height: 8),
+            _buildTotalRow(context, 'Afecto a Cargas Soc.', boleta.totales.afectoCargas,
+                const Color(0xFF1691D5)),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildTotalRow(String label, double monto, Color color,
+  Widget _buildTotalRow(BuildContext context, String label, double monto, Color color,
       {bool big = false}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label,
             style: TextStyle(
-              color: big ? Colors.white : Colors.white70,
+              color: big ? Theme.of(context).colorScheme.onSurface : Theme.of(context).textTheme.bodySmall?.color,
               fontSize: big ? 14 : 12,
               fontWeight: big ? FontWeight.bold : FontWeight.normal,
             )),
@@ -426,25 +611,25 @@ class BoletaReviewSheet extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
             Icon(icon, color: color, size: 16),
-            const SizedBox(width: 6),
+            SizedBox(width: 6),
             Text(title,
                 style: TextStyle(
                     color: color, fontSize: 12, fontWeight: FontWeight.bold)),
           ]),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           ...items.map((e) => Padding(
                 padding: const EdgeInsets.only(top: 4, left: 4),
                 child: Text('• $e',
-                    style: TextStyle(color: color.withOpacity(0.85), fontSize: 11)),
+                    style: TextStyle(color: color.withValues(alpha: 0.85), fontSize: 11)),
               )),
         ],
       ),

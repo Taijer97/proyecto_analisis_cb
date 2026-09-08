@@ -17,6 +17,22 @@ class TokenResponse(BaseModel):
     sede: Optional[str] = None
     sede_id: Optional[int] = None
     user_id: Optional[int] = None
+    nombre_completo: Optional[str] = None
+
+class VerifyDniRequest(BaseModel):
+    dni: str
+
+class ClientRegisterRequest(BaseModel):
+    dni: str
+    celular: str
+    pin: str
+    dispositivo: Optional[str] = None
+    dispositivo_id: Optional[str] = None
+
+class UnbindDeviceResponse(BaseModel):
+    message: str
+    user_id: int
+    dni: str
 
 
 # User/Role Schemas

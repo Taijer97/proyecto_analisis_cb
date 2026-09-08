@@ -10,13 +10,17 @@ class Settings:
     # DB Configuration
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL", 
-        "mysql+aiomysql://taijer97:Kevin2021.@100.116.47.110:3306/system_cb"
+        load_dotenv("DATABASE_URL")
     )
     
     # Cooperativa CB Credit API
     CREDITS_API_URL: str = os.getenv(
         "CREDITS_API_URL", 
-        "https://gnsis-api.jamuywasi.com/api/credito/"
+        "https://gnsis-api.jamuywasi.com/api/creditos/"
+    )
+    GNSIS_API_KEY: str = os.getenv(
+        "GNSIS_API_KEY",
+        "8598a641a090cf8cb71b2e5a918e9adf"
     )
     
     # JWT Auth Configuration

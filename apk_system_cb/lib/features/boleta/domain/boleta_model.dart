@@ -2,6 +2,8 @@
 // BOLETA MODEL — Modelos de datos para boleta MINEDU Perú
 // =============================================================================
 
+import 'boleta_qr_models.dart';
+
 class BoletaModel {
   final EncabezadoModel encabezado;
   final PersonaModel persona;
@@ -279,4 +281,46 @@ class BoletaValidationResult {
   });
 
   bool get hasWarnings => warnings.isNotEmpty;
+}
+
+/// Extension para convertir BoletaModel (de PDF) a BoletaDatos (usado en evaluador de liquidez)
+extension BoletaModelConverter on BoletaModel {
+  BoletaDatos toBoletaDatos() {
+    return BoletaDatos(
+      region: encabezado.region,
+      ugel: encabezado.ugel,
+      ruc: encabezado.rucUgel,
+      periodo: encabezado.periodo,
+      titulo: 'Boleta de Pago MINEDU',
+      codigoBoleta: '',
+      tipoPlanilla: encabezado.tipoPlanilla,
+      apellidos: persona.apellidos,
+      nombres: persona.nombres,
+      dni: persona.dni,
+      centroTrabajo: laboral.centroTrabajo,
+      cargo: laboral.cargo,
+      tipoServidor: laboral.tipoServidor,
+      entidadBancaria: '',
+      regimenLey: laboral.regimenLaboral,
+      situacion: '',
+      codigoPlanilla: '',
+      numeroCuenta: '',
+      ingresos: ingresos
+          .map((i) => BoletaConcepto(
+                concepto: '${i.codigo} ${i.concepto}'.trim(),
+                monto: i.monto,
+              ))
+          .toList(),
+      descuentos: descuentos
+          .map((d) => BoletaConcepto(
+                concepto: '${d.codigo} ${d.concepto}'.trim(),
+                monto: d.monto,
+              ))
+          .toList(),
+      totalIngresos: totales.totalIngresos,
+      totalDescuentos: totales.totalDescuentos,
+      netoPagar: totales.totalLiquido,
+      afectoCargasSociales: totales.afectoCargas,
+    );
+  }
 }

@@ -41,6 +41,7 @@ export const UsersManagement = () => {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [selectedSedeFilter, setSelectedSedeFilter] = useState<string>('TODAS');
+  const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('TODOS');
   const [actionUserId, setActionUserId] = useState<number | null>(null);
   const { metrics } = useSyncStore();
 
@@ -133,8 +134,16 @@ export const UsersManagement = () => {
       userSedeId?.toString() === selectedSedeFilter ||
       userSedeName === selectedSedeFilter;
 
-    return matchesSearch && matchesSede;
+    const roleName = (u.role?.nombre || 'asesor').toLowerCase();
+    const matchesRole = selectedRoleFilter === 'TODOS' ||
+      (selectedRoleFilter === 'CLIENTES' && roleName === 'cliente') ||
+      (selectedRoleFilter === 'STAFF' && roleName !== 'cliente');
+
+    return matchesSearch && matchesSede && matchesRole;
   });
+
+  const clientUsersCount = users.filter((u) => (u.role?.nombre || '').toLowerCase() === 'cliente').length;
+  const staffUsersCount = users.length - clientUsersCount;
 
   const activeCount = users.filter((u) => u.activo).length;
   const devicesBoundCount = users.filter((u) => u.dispositivo_id || u.dispositivo).length;
@@ -292,6 +301,35 @@ export const UsersManagement = () => {
             </select>
           </div>
 
+          {/* Role Dropdown Filter */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Shield size={16} style={{ color: '#10b981' }} />
+            <select
+              value={selectedRoleFilter}
+              onChange={(e) => setSelectedRoleFilter(e.target.value)}
+              style={{
+                padding: '0.65rem 1rem',
+                borderRadius: 'var(--border-radius-sm)',
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-secondary)',
+                color: 'var(--text-primary)',
+                fontSize: '0.85rem',
+                outline: 'none',
+                cursor: 'pointer',
+              }}
+            >
+              <option value="TODOS" style={{ background: '#202632', color: '#fff' }}>
+                Todos los Roles ({users.length})
+              </option>
+              <option value="STAFF" style={{ background: '#202632', color: '#fff' }}>
+                Asesores / Staff ({staffUsersCount})
+              </option>
+              <option value="CLIENTES" style={{ background: '#202632', color: '#fff' }}>
+                Socios / Clientes App ({clientUsersCount})
+              </option>
+            </select>
+          </div>
+
           <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
             Mostrando <strong>{filteredUsers.length}</strong> de {users.length} usuarios
           </div>
@@ -352,13 +390,13 @@ export const UsersManagement = () => {
                             fontSize: '0.75rem',
                             fontWeight: 600,
                             textTransform: 'uppercase',
-                            background: roleName === 'admin' ? 'rgba(236, 72, 153, 0.12)' : roleName === 'supervisor' ? 'rgba(168, 85, 247, 0.12)' : 'rgba(6, 182, 212, 0.12)',
-                            color: roleName === 'admin' ? '#f472b6' : roleName === 'supervisor' ? '#c084fc' : '#22d3ee',
-                            border: `1px solid ${roleName === 'admin' ? 'rgba(236, 72, 153, 0.3)' : roleName === 'supervisor' ? 'rgba(168, 85, 247, 0.3)' : 'rgba(6, 182, 212, 0.3)'}`,
+                            background: roleName === 'admin' ? 'rgba(236, 72, 153, 0.12)' : roleName === 'supervisor' ? 'rgba(168, 85, 247, 0.12)' : roleName === 'cliente' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(6, 182, 212, 0.12)',
+                            color: roleName === 'admin' ? '#f472b6' : roleName === 'supervisor' ? '#c084fc' : roleName === 'cliente' ? '#34d399' : '#22d3ee',
+                            border: `1px solid ${roleName === 'admin' ? 'rgba(236, 72, 153, 0.3)' : roleName === 'supervisor' ? 'rgba(168, 85, 247, 0.3)' : roleName === 'cliente' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(6, 182, 212, 0.3)'}`,
                           }}
                         >
                           <Shield size={12} />
-                          {roleName}
+                          {roleName === 'cliente' ? 'SOCIO APP' : roleName}
                         </span>
                       </td>
                       <td>

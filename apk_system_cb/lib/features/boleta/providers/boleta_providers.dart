@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/providers.dart';
 import '../domain/boleta_model.dart';
 
 /// Provider que guarda la última boleta escaneada confirmada por el usuario.
@@ -14,6 +15,20 @@ class BoletaScaneadaNotifier extends Notifier<BoletaModel?> {
   void set(BoletaModel boleta) => state = boleta;
   void clear() => state = null;
 }
+
+/// Provider para obtener si el Modo Evaluación Boleta QR (Prioridad) está activo en Ajustes
+final evaluacionBoletaPrioridadProvider = FutureProvider<bool>((ref) async {
+  final storage = ref.read(secureStorageProvider);
+  final val = await storage.read(key: 'evaluacion_boleta_prioridad');
+  return val == 'true';
+});
+
+/// Provider para obtener si se deben restar los Descuentos de Menor Prioridad en Modo Prioridad
+final restarDescuentosIgnoradosProvider = FutureProvider<bool>((ref) async {
+  final storage = ref.read(secureStorageProvider);
+  final val = await storage.read(key: 'evaluacion_restar_ignorados');
+  return val == 'true';
+});
 
 /// Provider del estado de la pantalla de escaneo.
 final boletaScanStateProvider =

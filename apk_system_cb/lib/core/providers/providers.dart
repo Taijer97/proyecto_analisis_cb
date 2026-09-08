@@ -12,6 +12,7 @@ import '../services/biometric_service.dart';
 import '../services/notification_service.dart';
 import '../services/websocket_client.dart';
 import '../../features/sync/data/sync_engine.dart';
+import 'package:flutter/material.dart';
 
 // 1. Storage Provider
 final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
@@ -297,3 +298,32 @@ class AuthNotifier extends Notifier<AuthState> {
 }
 
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);
+
+// 7. Theme Mode Provider
+class ThemeNotifier extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() {
+    _loadTheme();
+    // Default to dark while loading
+    return ThemeMode.dark;
+  }
+
+  Future<void> _loadTheme() async {
+    final storage = ref.read(secureStorageProvider);
+    final themeStr = await storage.read(key: 'app_theme_mode');
+    if (themeStr != null) {
+      state = themeStr == 'light' ? ThemeMode.light : ThemeMode.dark;
+    } else {
+      state = ThemeMode.dark; // default
+    }
+  }
+
+  Future<void> toggleTheme() async {
+    final newMode = state == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+    state = newMode;
+    final storage = ref.read(secureStorageProvider);
+    await storage.write(key: 'app_theme_mode', value: newMode == ThemeMode.light ? 'light' : 'dark');
+  }
+}
+
+final themeProvider = NotifierProvider<ThemeNotifier, ThemeMode>(ThemeNotifier.new);

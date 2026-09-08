@@ -40,6 +40,11 @@ class BoletaValidator {
       warnings.add('Descuentos por Cooperativa detectados: S/${(boleta.descuentosCooperativaCB + boleta.descuentosExternos).toStringAsFixed(2)}');
     }
 
+    // 7. Verificación de Antigüedad de Boleta (2 o más meses transcurridos)
+    if (boleta.toBoletaDatos().esAntigua) {
+      warnings.add('La boleta corresponde a un periodo antiguo (${boleta.encabezado.periodo}), con 2 meses o más de antigüedad.');
+    }
+
     return BoletaValidationResult(
       isValid: errors.isEmpty,
       errors: errors,

@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 
 class JamuywasiOfflineService {
-  static const String baseUrl = 'https://gnsis-api.jamuywasi.com/api/convenio/creditos';
+  static const String baseUrl = 'https://gnsis-api.jamuywasi.com/api/creditos/masivos';
 
   // Map to track the currently active taskId for each convenio
   static final Map<String, String> _activeTaskIds = {};
@@ -91,12 +91,18 @@ class JamuywasiOfflineService {
           Uri.parse(baseUrl),
           headers: {
             'Content-Type': 'application/json',
+            'accept': 'application/json',
+            'x-api-key': '8598a641a090cf8cb71b2e5a918e9adf',
             'User-Agent': 'SystemCreditApp/1.0',
           },
-          body: json.encode({'convenio': convenio}),
+          body: json.encode({
+            'dnis': [''],
+            'convenio': convenio,
+            'nivel': '',
+          }),
         );
 
-        if (startResponse.statusCode != 200) {
+        if (startResponse.statusCode != 200 && startResponse.statusCode != 202) {
           throw Exception('HTTP Error ${startResponse.statusCode}: ${startResponse.body}');
         }
 
@@ -150,7 +156,11 @@ class JamuywasiOfflineService {
         try {
           final pollResponse = await http.get(
             Uri.parse('$baseUrl/$jobId'),
-            headers: {'User-Agent': 'Mozilla/5.0'},
+            headers: {
+              'accept': 'application/json',
+              'x-api-key': '8598a641a090cf8cb71b2e5a918e9adf',
+              'User-Agent': 'Mozilla/5.0',
+            },
           ).timeout(const Duration(seconds: 45)); // Increased timeout to 45s for large payloads
 
           if (pollResponse.statusCode == 200) {
@@ -159,16 +169,26 @@ class JamuywasiOfflineService {
             
             final pollData = json.decode(pollResponse.body) as Map<String, dynamic>;
             final jobInfo = pollData['job'] as Map<String, dynamic>? ?? {};
-            final List creditosList = pollData['creditos'] is List ? (pollData['creditos'] as List) : [];
             
-            final int total = (jobInfo['total'] as num?)?.toInt() ?? 0;
-            int procesados = (jobInfo['procesados'] as num?)?.toInt() ?? 0;
-            if (procesados == 0) {
-              procesados = creditosList.isNotEmpty ? creditosList.length : ((jobInfo['progreso'] as num?)?.toInt() ?? 0);
+            List creditosList = [];
+            final dataBlock = pollData['data'];
+            if (dataBlock is Map && dataBlock['data'] is List) {
+              creditosList = dataBlock['data'] as List;
+            } else if (dataBlock is List) {
+              creditosList = dataBlock;
+            } else if (pollData['creditos'] is List) {
+              creditosList = pollData['creditos'] as List;
+            }
+            
+            final int total = (pollData['total'] as num?)?.toInt() ?? (jobInfo['total'] as num?)?.toInt() ?? 0;
+            int procesados = (pollData['procesados'] as num?)?.toInt() ?? (jobInfo['procesados'] as num?)?.toInt() ?? 0;
+            if (procesados == 0 && creditosList.isNotEmpty) {
+              procesados = creditosList.length;
             }
 
-            final bool completado = jobInfo['completado'] == true ||
-                jobInfo['status'] == 'COMPLETADO' ||
+            final String estado = pollData['estado']?.toString() ?? jobInfo['status']?.toString() ?? '';
+            final bool completado = estado == 'COMPLETADO' ||
+                jobInfo['completado'] == true ||
                 (total > 0 && procesados >= total);
             
             final double progressFraction = total > 0
@@ -273,8 +293,26 @@ class JamuywasiOfflineService {
       }
 
       // 3. Save creditos to local file
-      final List creditosList = finalResponseData['creditos'] as List? ?? [];
-      final validCreditos = creditosList.where((c) => c is Map && c['success'] == true).toList();
+      List creditosList = [];
+      final dataBlock = finalResponseData['data'];
+      if (dataBlock is Map && dataBlock['data'] is List) {
+        creditosList = dataBlock['data'] as List;
+      } else if (dataBlock is List) {
+        creditosList = dataBlock;
+      } else if (finalResponseData['creditos'] is List) {
+        creditosList = finalResponseData['creditos'] as List;
+      }
+
+      // Filter valid credito items: the real Jamuywasi API returns items with keys:
+      // { consulta, credito, resumen_cuotas, historial_cuotas }
+      // There is NO 'success' field at item level — validate by presence of 'credito' map.
+      final validCreditos = creditosList.where((c) {
+        if (c is! Map) return false;
+        if (c['credito'] is Map) return true;        // Real structure: {credito: {...}}
+        if (c['success'] == true) return true;        // Legacy fallback
+        if (c['id'] != null && c['dni'] != null) return true; // Flat structure fallback
+        return false;
+      }).toList();
 
       onProgress(
         progress: 0.95,
@@ -332,8 +370,15 @@ class JamuywasiOfflineService {
   static Future<List<dynamic>> _downloadUgelData(String convenio, String taskId) async {
     final storage = const FlutterSecureStorage();
     String? customUrl = await storage.read(key: 'custom_base_url');
+    // Normalize URL: handle null/empty and ensure /api/v1 prefix is present
     if (customUrl == null || customUrl.isEmpty) {
       customUrl = 'https://browser-withdrawal-discussed-anime.trycloudflare.com';
+    }
+    if (customUrl.endsWith('/')) {
+      customUrl = customUrl.substring(0, customUrl.length - 1);
+    }
+    if (!customUrl.endsWith('/api/v1')) {
+      customUrl = '$customUrl/api/v1';
     }
 
     final String url = '$customUrl/data-ugel?convenio=$convenio&limit=0';
@@ -440,7 +485,18 @@ class JamuywasiOfflineService {
           final content = await file.readAsString();
           final List list = json.decode(content) as List;
           for (var item in list) {
-            if (item is Map && item['dni']?.toString().trim() == dni.trim() && item['success'] == true) {
+            // Real Jamuywasi structure: { consulta, credito:{dni,...}, resumen_cuotas, historial_cuotas }
+            // Legacy fallback: { success, dni, ... }
+            final String? itemDni = (item is Map)
+                ? (item['credito']?['dni']?.toString().trim()    // real structure
+                    ?? item['dni']?.toString().trim())           // legacy flat structure
+                : null;
+            final bool isValidItem = item is Map && (
+                item['credito'] is Map ||                         // real structure
+                item['success'] == true ||                        // legacy
+                (item['id'] != null && item['dni'] != null)       // flat
+            );
+            if (isValidItem && itemDni == dni.trim()) {
               creditMatch = Map<String, dynamic>.from(item);
               break;
             }
@@ -490,9 +546,18 @@ class JamuywasiOfflineService {
         
         if (creditMatch != null) {
           result.addAll(creditMatch);
+
+          // Real Jamuywasi structure: item = { consulta, credito:{...}, resumen_cuotas, historial_cuotas }
           final creditoInner = creditMatch['credito'] as Map<String, dynamic>? ?? {};
-          
-          // Normalize keys at root level
+          final resumenCuotas = creditMatch['resumen_cuotas'] as Map<String, dynamic>? ?? {};
+
+          // Normalize DNI: in the real structure it lives inside 'credito'
+          result['dni'] = result['dni']
+              ?? creditoInner['dni']?.toString()
+              ?? creditMatch['consulta']?['dni']?.toString()
+              ?? '';
+
+          // Core credit fields
           result['id'] = result['id'] ?? creditoInner['id'] ?? 0;
           result['monto_total'] = result['monto_total'] ?? creditoInner['monto_total'] ?? 0.0;
           result['deuda_total'] = result['deuda_total'] ?? creditoInner['deuda_total'] ?? creditoInner['monto_total'] ?? 0.0;
@@ -500,11 +565,24 @@ class JamuywasiOfflineService {
           result['numero_contrato'] = result['numero_contrato'] ?? creditoInner['id']?.toString() ?? 'C-OFFLINE';
           result['estado'] = result['estado'] ?? creditoInner['estado'] ?? 'VIGENTE';
           result['convenio'] = result['convenio'] ?? creditoInner['convenio'] ?? 'OFFLINE';
-          result['numero_cuotas'] = result['numero_cuotas'] ?? creditoInner['numero_cuotas'] ?? 12;
-          result['cliente_nombre'] = result['cliente_nombre'] ?? creditoInner['cliente'] ?? 'Cliente Offline';
-          result['historial_cuotas'] = result['historial_cuotas'] ??
-              creditMatch['data']?['historial_cuotas'] ??
-              creditoInner['historial_cuotas'] ?? [];
+          result['numero_cuotas'] = result['numero_cuotas'] ?? creditoInner['numero_cuotas'] ?? resumenCuotas['total_cuotas'] ?? 12;
+
+          // Client name: 'cliente' is a full-name string in real structure
+          result['cliente_nombre'] = result['cliente_nombre']
+              ?? creditoInner['cliente']?.toString()
+              ?? 'Cliente Offline';
+
+          // resumen_cuotas: already at top-level in creditMatch, also expose flat
+          if (resumenCuotas.isNotEmpty) {
+            result['resumen_cuotas'] = resumenCuotas;
+          }
+
+          // historial_cuotas: at item top-level in real structure
+          result['historial_cuotas'] = result['historial_cuotas']
+              ?? creditMatch['historial_cuotas']         // real structure (top-level)
+              ?? creditoInner['historial_cuotas']        // legacy fallback
+              ?? creditMatch['data']?['historial_cuotas'] // older fallback
+              ?? [];
         }
         
         if (ugelMatch != null) {

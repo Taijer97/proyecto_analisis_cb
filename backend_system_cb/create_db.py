@@ -1,9 +1,12 @@
 import asyncio
 from sqlalchemy.ext.asyncio import create_async_engine
+from dotenv import load_dotenv
+
+load_dotenv()
 
 async def create_db():
     print("Conectando a MySQL para verificar/crear la base de datos 'system_cb'...")
-    uri = "mysql+aiomysql://taijer97:Kevin2021.@100.116.47.110:3306/"
+    uri = "mysql+aiomysql://admin:edf3fb26e865a21a84797263f503bcdf@100.75.189.26:3306/"
     engine = create_async_engine(uri)
     try:
         async with engine.connect() as conn:

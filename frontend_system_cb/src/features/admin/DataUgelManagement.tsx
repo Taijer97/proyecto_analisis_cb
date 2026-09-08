@@ -77,13 +77,6 @@ export const DataUgelManagement: React.FC = () => {
   const [sedes, setSedes] = useState<{ id: number; nombre: string; etiqueta: string }[]>([]);
   const [selectedConvenio, setSelectedConvenio] = useState('');
 
-  // Dummy read to satisfy compiler noUnusedLocals check
-  useEffect(() => {
-    if (sedes.length > 0 && selectedConvenio) {
-      // Unused local bypass
-    }
-  }, [sedes, selectedConvenio]);
-
   // Upload state
   const [isUploading, setIsUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -94,6 +87,8 @@ export const DataUgelManagement: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ progress: number; processed: number; total: number; message: string } | null>(null);
+  // Upload result detail
+  const [uploadResult, setUploadResult] = useState<{ nuevos: number; actualizados: number; eliminados: number } | null>(null);
 
   // Modals state
   const [editingRecord, setEditingRecord] = useState<DataUgelRecord | null>(null);
@@ -132,7 +127,8 @@ export const DataUgelManagement: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         setSedes(data);
-        if (data.length > 0) {
+        // Set first sede as default only if not already set
+        if (data.length > 0 && !selectedConvenio) {
           setSelectedConvenio(data[0].etiqueta);
         }
       }
@@ -194,13 +190,21 @@ export const DataUgelManagement: React.FC = () => {
     const file = event.target.files?.[0];
     if (!file) return;
 
+    if (!selectedConvenio) {
+      setUploadMessage({ text: 'Debes seleccionar una UGEL antes de cargar el archivo.', type: 'error' });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     setUploadMessage(null);
     setValidationReport(null);
+    setUploadResult(null);
     setSelectedFile(file);
     setIsValidating(true);
 
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('convenio', selectedConvenio);
 
     try {
       const res = await fetch(`${API_BASE_URL}/data-ugel/validate`, {
@@ -233,10 +237,12 @@ export const DataUgelManagement: React.FC = () => {
 
     setIsUploading(true);
     setUploadProgress(null);
-    setUploadMessage({ text: 'Guardando plazas en base de datos...', type: 'info' });
+    setUploadResult(null);
+    setUploadMessage({ text: `Sincronizando plazas de ${selectedConvenio}...`, type: 'info' });
 
     const formData = new FormData();
     formData.append('file', selectedFile);
+    formData.append('convenio', selectedConvenio);
 
     try {
       const res = await fetch(`${API_BASE_URL}/data-ugel/upload`, {
@@ -246,8 +252,12 @@ export const DataUgelManagement: React.FC = () => {
 
       const data = await res.json();
       if (res.ok && data.success) {
+        const nuevos = data.nuevos ?? 0;
+        const actualizados = data.actualizados ?? 0;
+        const eliminados = data.eliminados ?? 0;
+        setUploadResult({ nuevos, actualizados, eliminados });
         setUploadMessage({ 
-          text: `¡Importación exitosa! Se guardaron ${data.total_importados} registros en la base de datos.`, 
+          text: `¡Sincronización de ${selectedConvenio} completada!`, 
           type: 'success' 
         });
         setValidationReport(null);
@@ -271,6 +281,7 @@ export const DataUgelManagement: React.FC = () => {
     setValidationReport(null);
     setSelectedFile(null);
     setUploadMessage(null);
+    setUploadResult(null);
   };
 
 
@@ -416,8 +427,45 @@ export const DataUgelManagement: React.FC = () => {
             {!validationReport && !isValidating && (
               <>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                  Sube el archivo de remuneraciones en formato CSV delimitado por <strong>punto y coma (;)</strong>. La carga vaciará la tabla previa.
+                  Selecciona la UGEL destino y sube el CSV de remuneraciones (<strong>punto y coma ;</strong>).
+                  Se aplicará sincronización completa: actualiza existentes, agrega nuevos y elimina los que ya no estén en la nómina.
                 </p>
+
+                {/* UGEL Selector */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Building2 size={12} style={{ color: 'var(--accent-cyan)' }} />
+                    UGEL Destino <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <select
+                    value={selectedConvenio}
+                    onChange={(e) => setSelectedConvenio(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '0.65rem 0.75rem',
+                      backgroundColor: 'var(--bg-primary)',
+                      border: `1px solid ${selectedConvenio ? 'var(--accent-cyan)' : 'rgba(239,68,68,0.5)'}`,
+                      borderRadius: 'var(--border-radius-sm)',
+                      color: selectedConvenio ? '#fff' : 'var(--text-muted)',
+                      outline: 'none',
+                      fontSize: '0.9rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      transition: 'border-color 0.2s'
+                    }}
+                  >
+                    <option value="">— Seleccionar UGEL —</option>
+                    {sedes.map(s => (
+                      <option key={s.id} value={s.etiqueta}>{s.etiqueta} — {s.nombre}</option>
+                    ))}
+                  </select>
+                  {selectedConvenio && (
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                      <CheckCircle2 size={10} style={{ color: 'var(--color-online)' }} />
+                      Los datos se sincronizarán contra la nómina actual de <strong style={{ color: 'var(--text-primary)' }}>{selectedConvenio}</strong>
+                    </div>
+                  )}
+                </div>
 
                 <input 
                   type="file" 
@@ -429,21 +477,24 @@ export const DataUgelManagement: React.FC = () => {
                 />
 
                 <div 
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => selectedConvenio ? fileInputRef.current?.click() : setUploadMessage({ text: 'Selecciona una UGEL primero.', type: 'error' })}
                   style={{
-                    border: '2px dashed var(--border-color)',
+                    border: `2px dashed ${selectedConvenio ? 'var(--border-color)' : 'rgba(239,68,68,0.3)'}`,
                     borderRadius: 'var(--border-radius-sm)',
-                    padding: '2rem 1.5rem',
+                    padding: '1.75rem 1.5rem',
                     textAlign: 'center',
-                    cursor: 'pointer',
-                    backgroundColor: 'rgba(255, 255, 255, 0.01)',
-                    transition: 'var(--transition-fast)'
+                    cursor: selectedConvenio ? 'pointer' : 'not-allowed',
+                    backgroundColor: selectedConvenio ? 'rgba(255,255,255,0.01)' : 'rgba(239,68,68,0.03)',
+                    transition: 'var(--transition-fast)',
+                    opacity: selectedConvenio ? 1 : 0.6
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--accent-cyan)'}
-                  onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
+                  onMouseEnter={(e) => { if (selectedConvenio) e.currentTarget.style.borderColor = 'var(--accent-cyan)'; }}
+                  onMouseLeave={(e) => { if (selectedConvenio) e.currentTarget.style.borderColor = 'var(--border-color)'; }}
                 >
-                  <UploadCloud size={32} style={{ color: 'var(--text-muted)', marginBottom: '0.5rem' }} />
-                  <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>Selecciona un archivo CSV</div>
+                  <UploadCloud size={28} style={{ color: selectedConvenio ? 'var(--text-muted)' : 'rgba(239,68,68,0.4)', marginBottom: '0.4rem' }} />
+                  <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>
+                    {selectedConvenio ? 'Selecciona el CSV de nómina' : 'Primero selecciona la UGEL'}
+                  </div>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>IIEE;CODMOD;CARGO;DNI;BRUTO;LIQUIDEZ;CONVENIO...</div>
                 </div>
               </>
@@ -459,7 +510,25 @@ export const DataUgelManagement: React.FC = () => {
 
             {validationReport && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                
+
+                {/* UGEL Convenio Tag */}
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: '0.5rem',
+                  padding: '0.5rem 0.75rem',
+                  backgroundColor: 'rgba(99,102,241,0.1)',
+                  border: '1px solid rgba(99,102,241,0.3)',
+                  borderRadius: 'var(--border-radius-sm)'
+                }}>
+                  <Building2 size={14} style={{ color: '#818cf8' }} />
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Sincronizando para:</span>
+                  <strong style={{ fontSize: '0.85rem', color: '#a5b4fc' }}>{selectedConvenio}</strong>
+                  {validationReport.current_db_count !== undefined && (
+                    <span style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                      {validationReport.current_db_count} registros actuales en DB
+                    </span>
+                  )}
+                </div>
+
                 {/* Status Box */}
                 <div style={{
                   padding: '1rem',
@@ -479,7 +548,7 @@ export const DataUgelManagement: React.FC = () => {
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                     <div style={{ fontSize: '0.9rem', fontWeight: 700, color: validationReport.success ? 'var(--color-online)' : '#f87171' }}>
-                      {validationReport.success ? 'Estructura Válida' : 'Error de Validación'}
+                      {validationReport.success ? 'Estructura Válida — Listo para sincronizar' : 'Error de Validación'}
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                       Archivo: <strong>{validationReport.filename}</strong>
@@ -487,7 +556,7 @@ export const DataUgelManagement: React.FC = () => {
                     {validationReport.success ? (
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-primary)', marginTop: '0.2rem' }}>
                         Filas encontradas: <strong>{validationReport.total_rows}</strong> | 
-                        Válidas: <strong style={{ color: 'var(--color-online)' }}>{validationReport.valid_rows}</strong> 
+                        Válidas: <strong style={{ color: 'var(--color-online)' }}>{validationReport.valid_rows}</strong>
                         {validationReport.invalid_rows > 0 && (
                           <> | Omitidas: <strong style={{ color: 'var(--color-waiting)' }}>{validationReport.invalid_rows}</strong></>
                         )}
@@ -499,6 +568,70 @@ export const DataUgelManagement: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {/* Full-sync impact summary */}
+                {validationReport.success && (
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr 1fr',
+                    gap: '0.5rem'
+                  }}>
+                    <div style={{
+                      padding: '0.6rem',
+                      backgroundColor: 'rgba(16,185,129,0.06)',
+                      border: '1px solid rgba(16,185,129,0.2)',
+                      borderRadius: 'var(--border-radius-sm)',
+                      textAlign: 'center'
+                    }}>
+                      <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>NUEVOS</div>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--color-online)' }}>
+                        ~{Math.max(0, (validationReport.valid_rows || 0) - (validationReport.current_db_count || 0))}
+                      </div>
+                    </div>
+                    <div style={{
+                      padding: '0.6rem',
+                      backgroundColor: 'rgba(6,182,212,0.06)',
+                      border: '1px solid rgba(6,182,212,0.2)',
+                      borderRadius: 'var(--border-radius-sm)',
+                      textAlign: 'center'
+                    }}>
+                      <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>ACTUALIZADOS</div>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                        ~{Math.min(validationReport.valid_rows || 0, validationReport.current_db_count || 0)}
+                      </div>
+                    </div>
+                    <div style={{
+                      padding: '0.6rem',
+                      backgroundColor: (validationReport.to_delete_estimate || 0) > 0 ? 'rgba(239,68,68,0.08)' : 'rgba(255,255,255,0.03)',
+                      border: `1px solid ${(validationReport.to_delete_estimate || 0) > 0 ? 'rgba(239,68,68,0.3)' : 'var(--border-color)'}`,
+                      borderRadius: 'var(--border-radius-sm)',
+                      textAlign: 'center'
+                    }}>
+                      <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>ELIMINAR</div>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: (validationReport.to_delete_estimate || 0) > 0 ? '#f87171' : 'var(--text-muted)' }}>
+                        {validationReport.to_delete_estimate ?? '—'}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Delete warning */}
+                {validationReport.success && (validationReport.to_delete_estimate || 0) > 0 && (
+                  <div style={{
+                    display: 'flex', gap: '0.6rem', alignItems: 'flex-start',
+                    padding: '0.75rem',
+                    backgroundColor: 'rgba(239,68,68,0.06)',
+                    border: '1px solid rgba(239,68,68,0.25)',
+                    borderRadius: 'var(--border-radius-sm)'
+                  }}>
+                    <AlertTriangle size={14} style={{ color: '#f87171', marginTop: '0.1rem', flexShrink: 0 }} />
+                    <div style={{ fontSize: '0.75rem', color: '#fca5a5', lineHeight: 1.5 }}>
+                      <strong>{validationReport.to_delete_estimate} docente(s)</strong> de <strong>{selectedConvenio}</strong> que están en la base de datos
+                      actual <strong>no aparecen en este archivo CSV</strong> y serán eliminados al confirmar.
+                      Esto garantiza que la DB refleje exactamente la nómina actual.
+                    </div>
+                  </div>
+                )}
 
                 {/* Column Mappings Accordion */}
                 <div className="glass-card" style={{ padding: '0.75rem', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-color)' }}>
@@ -673,11 +806,20 @@ export const DataUgelManagement: React.FC = () => {
                 color: uploadMessage.type === 'success' ? 'var(--color-online)' : uploadMessage.type === 'error' ? '#fca5a5' : 'var(--text-primary)',
                 fontSize: '0.8rem',
                 display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem'
+                flexDirection: 'column',
+                gap: '0.4rem'
               }}>
-                {uploadMessage.type === 'success' ? <CheckCircle2 size={16} /> : <Info size={16} />}
-                <span>{uploadMessage.text}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  {uploadMessage.type === 'success' ? <CheckCircle2 size={16} /> : <Info size={16} />}
+                  <span style={{ fontWeight: 600 }}>{uploadMessage.text}</span>
+                </div>
+                {uploadResult && (
+                  <div style={{ display: 'flex', gap: '1rem', paddingLeft: '1.3rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--color-online)' }}>✦ Nuevos: <strong>{uploadResult.nuevos}</strong></span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--accent-cyan)' }}>↻ Actualizados: <strong>{uploadResult.actualizados}</strong></span>
+                    <span style={{ fontSize: '0.75rem', color: uploadResult.eliminados > 0 ? '#fca5a5' : 'var(--text-muted)' }}>✕ Eliminados: <strong>{uploadResult.eliminados}</strong></span>
+                  </div>
+                )}
               </div>
             )}
 

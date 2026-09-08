@@ -121,7 +121,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   Future<void> _showServerConfigDialog() async {
     final storage = ref.read(secureStorageProvider);
     final currentUrl = await storage.read(key: 'custom_base_url') ??
-        'https://browser-withdrawal-discussed-anime.trycloudflare.com';
+        'https://backend-system-cb.premiosfacilito.com';
     final urlController = TextEditingController(text: currentUrl);
 
     if (!mounted) return;
@@ -130,35 +130,35 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF1A2235),
+          backgroundColor: Theme.of(context).cardColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text(
+          title: Text(
             'Configurar URL del Servidor',
-            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 16, fontWeight: FontWeight.bold),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 'Ingresa la dirección del servidor backend FastAPI:',
-                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF94A3B8)), fontSize: 12),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               TextField(
                 controller: urlController,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13),
                 decoration: InputDecoration(
                   labelText: 'URL Base API',
                   labelStyle: const TextStyle(color: Color(0xFF1691D5)),
                   filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.05),
+                  fillColor: Theme.of(context).cardColor,
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                    borderSide: BorderSide(color: Theme.of(context).dividerColor),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFF1691D5)),
+                    borderSide: BorderSide(color: Color(0xFF1691D5)),
                   ),
                 ),
               ),
@@ -167,7 +167,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar', style: TextStyle(color: Color(0xFF64748B))),
+              child: Text('Cancelar', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -183,7 +183,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                   _fetchSedes(isManual: true);
                 }
               },
-              child: const Text('Guardar y Probar', style: TextStyle(color: Colors.white)),
+              child: Text('Guardar y Probar', style: TextStyle(color: Colors.white)),
             ),
           ],
         );
@@ -391,7 +391,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1420),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(
         children: [
           // Animated background
@@ -399,7 +399,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
             animation: _bgAnim,
             builder: (context, child) => CustomPaint(
               size: Size(size.width, size.height),
-              painter: _RegBgPainter(_bgAnim.value),
+              painter: _RegBgPainter(_bgAnim.value, Theme.of(context).scaffoldBackgroundColor),
             ),
           ),
 
@@ -429,7 +429,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                             opacity: _fieldFades[0],
                             child: _buildStepIndicator(),
                           ),
-                          const SizedBox(height: 24),
+                          SizedBox(height: 24),
 
                           // Field 0: Full Name
                           FadeTransition(
@@ -439,7 +439,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               child: _buildSectionLabel('Datos Personales', Icons.person_outline_rounded),
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          SizedBox(height: 10),
                           FadeTransition(
                             opacity: _fieldFades[0],
                             child: SlideTransition(
@@ -455,7 +455,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               ),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: 12),
 
                           // Field 1: DNI
                           FadeTransition(
@@ -480,7 +480,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               ),
                             ),
                           ),
-                          const SizedBox(height: 20),
+                          SizedBox(height: 20),
 
                           // Field 2: Username
                           FadeTransition(
@@ -490,7 +490,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               child: _buildSectionLabel('Credenciales de Acceso', Icons.lock_outline_rounded),
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          SizedBox(height: 10),
                           FadeTransition(
                             opacity: _fieldFades[2],
                             child: SlideTransition(
@@ -506,7 +506,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               ),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: 12),
 
                           // Field 3: Password / PIN
                           FadeTransition(
@@ -533,7 +533,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                         _showPassword
                                             ? Icons.visibility_off_rounded
                                             : Icons.visibility_rounded,
-                                        color: const Color(0xFF64748B),
+                                        color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)),
                                         size: 20,
                                       ),
                                     ),
@@ -545,14 +545,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                     },
                                   ),
                                   if (_pinValue.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
+                                    SizedBox(height: 8),
                                     _buildPinStrengthBar(_pinStrength(_pinValue)),
                                   ],
                                 ],
                               ),
                             ),
                           ),
-                          const SizedBox(height: 20),
+                          SizedBox(height: 20),
 
                           // Field 4: Sede Selector
                           FadeTransition(
@@ -562,7 +562,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               child: _buildSectionLabel('Sede Operativa', Icons.store_rounded),
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          SizedBox(height: 10),
                           FadeTransition(
                             opacity: _fieldFades[4],
                             child: SlideTransition(
@@ -570,7 +570,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               child: _buildSedeSelector(),
                             ),
                           ),
-                          const SizedBox(height: 28),
+                          SizedBox(height: 28),
 
                           // Error
                           if (_errorMessage != null) ...[
@@ -583,18 +583,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 18),
-                                  const SizedBox(width: 10),
+                                  Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 18),
+                                  SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
                                       _errorMessage!,
-                                      style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                                      style: TextStyle(color: Colors.redAccent, fontSize: 13),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 16),
+                            SizedBox(height: 16),
                           ],
 
                           // Field 5: Submit Button
@@ -605,7 +605,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               child: _buildSubmitButton(),
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          SizedBox(height: 24),
                         ],
                       ),
                     ),
@@ -634,17 +634,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                 color: Colors.white.withValues(alpha: 0.06),
                 border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
               ),
-              child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 16),
+              child: Icon(Icons.arrow_back_ios_new_rounded, color: Theme.of(context).colorScheme.onSurface, size: 16),
             ),
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: 4),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Registro de Asesor',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                 ),
@@ -652,7 +652,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
               Text(
                 'Cooperativa CB — Nuevo acceso',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)),
                   fontSize: 11,
                 ),
               ),
@@ -671,7 +671,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                 color: Colors.white.withValues(alpha: 0.06),
                 border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
               ),
-              child: const Icon(Icons.settings_ethernet_rounded, color: Color(0xFF64748B), size: 18),
+              child: Icon(Icons.settings_ethernet_rounded, color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), size: 18),
             ),
           ),
         ],
@@ -685,8 +685,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        color: Colors.white.withValues(alpha: 0.04),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        color: Theme.of(context).cardColor,
+        border: Border.all(color: Theme.of(context).dividerColor),
       ),
       child: Row(
         children: List.generate(steps.length * 2 - 1, (index) {
@@ -716,7 +716,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                 child: Center(
                   child: Text(
                     '${stepIndex + 1}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -724,10 +724,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                   ),
                 ),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: 4),
               Text(
                 steps[stepIndex],
-                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
               ),
             ],
           );
@@ -740,17 +740,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     return Row(
       children: [
         Icon(icon, color: const Color(0xFF1691D5), size: 16),
-        const SizedBox(width: 6),
+        SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             color: Color(0xFF94A3B8),
             fontSize: 12,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.5,
           ),
         ),
-        const SizedBox(width: 8),
+        SizedBox(width: 8),
         Expanded(
           child: Container(
             height: 1,
@@ -779,34 +779,40 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
       onChanged: onChanged,
-      style: const TextStyle(color: Colors.white, fontSize: 14),
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.18), fontSize: 12),
-        labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+        hintStyle: TextStyle(
+          color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)).withValues(alpha: 0.6),
+          fontSize: 12,
+        ),
+        labelStyle: TextStyle(
+          color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)),
+          fontSize: 13,
+        ),
         prefixIcon: Icon(icon, color: const Color(0xFF1691D5), size: 19),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
+        fillColor: Theme.of(context).cardColor,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF1691D5), width: 1.5),
+          borderSide: BorderSide(color: Color(0xFF1691D5), width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Colors.redAccent),
+          borderSide: BorderSide(color: Colors.redAccent),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+          borderSide: BorderSide(color: Colors.redAccent, width: 1.5),
         ),
-        errorStyle: const TextStyle(color: Colors.redAccent, fontSize: 11),
+        errorStyle: TextStyle(color: Colors.redAccent, fontSize: 11),
       ),
       validator: validator,
     );
@@ -828,12 +834,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                 borderRadius: BorderRadius.circular(2),
                 color: i <= strength
                     ? colors[strength]
-                    : Colors.white.withValues(alpha: 0.1),
+                    : Theme.of(context).dividerColor,
               ),
             ),
           );
         }),
-        const SizedBox(width: 8),
+        SizedBox(width: 8),
         Text(
           labels[strength],
           style: TextStyle(
@@ -855,31 +861,31 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
               child: DropdownButtonFormField<int>(
                 initialValue: _selectedSedeId,
                 isExpanded: true,
-                dropdownColor: const Color(0xFF1A2235),
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF1691D5)),
+                dropdownColor: Theme.of(context).cardColor,
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
+                icon: Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF1691D5)),
                 decoration: InputDecoration(
                   labelText: 'Seleccionar Sede',
-                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                  prefixIcon: const Icon(Icons.store_mall_directory_rounded, color: Color(0xFF1691D5), size: 19),
+                  labelStyle: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 13),
+                  prefixIcon: Icon(Icons.store_mall_directory_rounded, color: Color(0xFF1691D5), size: 19),
                   filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.05),
+                  fillColor: Theme.of(context).cardColor,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                    borderSide: BorderSide(color: Theme.of(context).dividerColor),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: Color(0xFF1691D5), width: 1.5),
+                    borderSide: BorderSide(color: Color(0xFF1691D5), width: 1.5),
                   ),
                   errorBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: Colors.redAccent),
+                    borderSide: BorderSide(color: Colors.redAccent),
                   ),
                   focusedErrorBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+                    borderSide: BorderSide(color: Colors.redAccent, width: 1.5),
                   ),
                 ),
                 items: _sedesObjects.map((s) {
@@ -897,7 +903,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                 },
               ),
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: 8),
             Tooltip(
               message: 'Actualizar lista de sedes',
               child: GestureDetector(
@@ -915,7 +921,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                   ),
                   child: Center(
                     child: _isLoadingSedes
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
@@ -923,14 +929,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                               color: Color(0xFF1691D5),
                             ),
                           )
-                        : const Icon(Icons.refresh_rounded, color: Color(0xFF1691D5), size: 20),
+                        : Icon(Icons.refresh_rounded, color: Color(0xFF1691D5), size: 20),
                   ),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
@@ -940,7 +946,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           child: Row(
             children: [
               Icon(Icons.info_outline_rounded, color: const Color(0xFF1691D5).withValues(alpha: 0.7), size: 14),
-              const SizedBox(width: 6),
+              SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'Selecciona la sede donde ejerces tu rol de asesor.',
@@ -983,7 +989,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
             padding: const EdgeInsets.symmetric(vertical: 17),
             child: Center(
               child: _isLoading
-                  ? const SizedBox(
+                  ? SizedBox(
                       height: 20,
                       width: 20,
                       child: CircularProgressIndicator(
@@ -991,7 +997,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                         color: Colors.white,
                       ),
                     )
-                  : const Row(
+                  : Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 20),
@@ -1018,13 +1024,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
 // Animated background painter for RegisterScreen
 class _RegBgPainter extends CustomPainter {
   final double t;
-  _RegBgPainter(this.t);
+  final Color bgColor;
+  _RegBgPainter(this.t, this.bgColor);
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
-      Paint()..color = const Color(0xFF0F1420),
+      Paint()..color = bgColor,
     );
 
     // Top-left orb (blue)
@@ -1055,7 +1062,7 @@ class _RegBgPainter extends CustomPainter {
 
     // Subtle grid
     final gridPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.02)
+      ..color = Colors.white.withValues(alpha: 0.05)
       ..strokeWidth = 0.5;
     const gridSpacing = 48.0;
     for (double x = 0; x < size.width; x += gridSpacing) {

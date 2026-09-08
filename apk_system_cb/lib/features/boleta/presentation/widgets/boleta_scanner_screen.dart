@@ -299,7 +299,7 @@ class _BoletaScannerScreenState extends ConsumerState<BoletaScannerScreen> {
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white70,
-                      side: const BorderSide(color: Colors.white30),
+                      side: BorderSide(color: Colors.white30),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),

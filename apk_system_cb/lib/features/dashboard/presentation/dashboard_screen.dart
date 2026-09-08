@@ -13,13 +13,14 @@ import '../../auth/presentation/login_screen.dart';
 import '../../config/data/jamuywasi_offline_service.dart';
 import '../../config/data/sede_download_manager.dart';
 import '../../config/presentation/sedes_download_screen.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_background/flutter_background.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import '../../boleta/providers/boleta_qr_provider.dart';
 import '../../boleta/providers/boleta_providers.dart';
-import '../../boleta/presentation/boleta_upload_screen.dart';
+import '../../boleta/domain/boleta_priority_evaluator.dart';
+import '../../boleta/presentation/boleta_qr_scanner_screen.dart';
 
 // Standalone widget imports
 import 'widgets/arc_progress_painter.dart';
@@ -50,6 +51,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
   // Calculator inputs
   final _ingresoController = TextEditingController();
   final _descuentoController = TextEditingController();
+  final _montoNoAfectoController = TextEditingController();
   final _descuentoCbController = TextEditingController();
   final _montoNuevoController = TextEditingController();
   final _mesesNuevoController = TextEditingController();
@@ -62,15 +64,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
 
   // Profile & Cache details
   String _userRegion = 'General';
-  int _cachedClientsCount = 0;
-  int _cachedCreditsCount = 0;
-  int _pendingSyncCount = 0;
   bool _isBiometricEnabled = false;
   bool _hasBiometricHardware = false;
   String _biometricLabel = 'Huella Dactilar';
   IconData _biometricIcon = Icons.fingerprint_rounded;
-  String _biometricType = 'none';
   bool _preferLocalSearch = true; // default value
+  bool _evaluacionBoletaPrioridad = false; // Evaluacion por prioridad de boleta QR/PDF
+  bool _restarDescuentosIgnorados = false; // Restar descuentos ignorados (debajo de MultipleCB)
   bool _isUpdateDialogOpen = false;
   Timer? _inactivityTimer;
 
@@ -89,9 +89,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
   String? _evaluationMessage;
   Color? _evaluationColor;
   double _montoNoAfectoConfigured = 300.0;
-  double _lastTotalIngreso = 0.0;
-  double _lastIngresoAjustado = 0.0;
-  double _lastMontoNoAfecto = 0.0;
 
   // Cooperativa CB Pending Loans
   List<dynamic>? _pendingLoans;
@@ -171,6 +168,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
     _dniSearchController.dispose();
     _ingresoController.dispose();
     _descuentoController.dispose();
+    _montoNoAfectoController.dispose();
     _descuentoCbController.dispose();
     _montoNuevoController.dispose();
     _mesesNuevoController.dispose();
@@ -213,9 +211,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
     }
   }
 
-  static const int CURRENT_VERSION_CODE = 1;
-  static const String CURRENT_VERSION_NAME = '1.0.0';
-
   @override 
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
@@ -225,7 +220,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
     final Widget dashboardChild;
     if (isLandscapeTablet) {
       dashboardChild = Scaffold(
-        backgroundColor: const Color(0xFF0F1420),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: Row(
           children: [
             _buildTabletSidebar(context, authState),
@@ -243,10 +238,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                       if (_currentTab == 0) ...[
                         _buildTabletSearchBox(context),
                         if (_searchError != null) ...[
-                          const SizedBox(height: 12),
-                          Text(_searchError!, style: const TextStyle(color: Colors.redAccent, fontSize: 12), textAlign: TextAlign.center),
+                          SizedBox(height: 12),
+                          Text(_searchError!, style: TextStyle(color: Colors.redAccent, fontSize: 12), textAlign: TextAlign.center),
                         ],
-                        const SizedBox(height: 24),
+                        SizedBox(height: 24),
                       ],
                       
                       // Render corresponding tab content based on search results
@@ -287,15 +282,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
       );
     } else {
       dashboardChild = Scaffold(
-      backgroundColor: const Color(0xFF0F1420),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F1420),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         title: Image.asset(
           'assets/logo-cb.png',
           height: 36,
           fit: BoxFit.contain,
           errorBuilder: (context, error, stackTrace) {
-            return const Text('COOPERATIVA CB', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1691D5)));
+            return Text('COOPERATIVA CB', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1691D5)));
           },
         ),
         actions: [
@@ -321,7 +316,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                     shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Text(
                   _isOnline ? 'ONLINE' : 'OFFLINE',
                   style: TextStyle(
@@ -337,7 +332,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
           Tooltip(
             message: 'Mi Perfil',
             child: IconButton(
-              icon: const Icon(Icons.person_rounded, color: Color(0xFF1691D5)),
+              icon: Icon(Icons.person_rounded, color: Color(0xFF1691D5)),
               onPressed: () {
                 setState(() {
                   _currentTab = 4;
@@ -350,8 +345,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
           Tooltip(
             message: 'Cerrar sesión',
             child: IconButton(
-              icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+              icon: Icon(Icons.logout_rounded, color: Colors.redAccent),
               onPressed: () async {
+                final navigator = Navigator.of(context);
                 final confirmed = await CustomConfirmDialog.show(
                   context,
                   title: 'Cerrar Sesión',
@@ -365,7 +361,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                 if (confirmed == true) {
                   await ref.read(authProvider.notifier).logout();
                   if (mounted) {
-                    Navigator.of(context).pushReplacement(
+                    navigator.pushReplacement(
                       MaterialPageRoute(builder: (context) => const LoginScreen()),
                     );
                   }
@@ -390,9 +386,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                     return Container(
                       margin: const EdgeInsets.only(bottom: 14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1691D5).withOpacity(0.15),
+                        color: const Color(0xFF1691D5).withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFF1691D5).withOpacity(0.4)),
+                        border: Border.all(color: const Color(0xFF1691D5).withValues(alpha: 0.4)),
                       ),
                       child: InkWell(
                         onTap: () {
@@ -405,20 +401,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           child: Row(
                             children: [
-                              const SizedBox(
+                              SizedBox(
                                 width: 16,
                                 height: 16,
                                 child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1691D5)),
                               ),
-                              const SizedBox(width: 12),
+                              SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   'Descargando ${activeTask.sedeNombre}: ${activeTask.procesados} / ${activeTask.total} créditos (${(activeTask.progress * 100).toInt()}%)',
-                                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12, fontWeight: FontWeight.bold),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              const Icon(Icons.chevron_right_rounded, color: Color(0xFF1691D5), size: 20),
+                              Icon(Icons.chevron_right_rounded, color: Color(0xFF1691D5), size: 20),
                             ],
                           ),
                         ),
@@ -434,9 +430,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1A2235),
+                    color: Theme.of(context).cardColor,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withOpacity(0.05)),
+                    border: Border.all(color: Theme.of(context).dividerColor),
                   ),
                   child: Row(
                     children: [
@@ -444,63 +440,70 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                         child: TextField(
                           controller: _dniSearchController,
                           keyboardType: TextInputType.number,
-                          style: const TextStyle(color: Colors.white),
-                          decoration: const InputDecoration(
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                          decoration: InputDecoration(
                             hintText: 'Buscar por DNI del cliente...',
-                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                            hintStyle: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 13),
                             prefixIcon: Icon(Icons.search, color: const Color(0xFF1691D5), size: 18),
                             contentPadding: EdgeInsets.symmetric(vertical: 8),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: 'Escanear Boleta de Pago (OCR)',
-                        style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xFF1691D5).withOpacity(0.15),
-                          foregroundColor: const Color(0xFF1691D5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          padding: const EdgeInsets.all(12),
+                      if (_isOnline) ...[
+                        SizedBox(width: 8),
+                        IconButton(
+                          tooltip: 'Escanear QR Boleta Minedu',
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFF1691D5).withValues(alpha: 0.15),
+                            foregroundColor: const Color(0xFF1691D5),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            padding: const EdgeInsets.all(12),
+                          ),
+                          icon: Icon(Icons.qr_code_scanner_rounded, size: 20),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const BoletaQrScannerScreen()),
+                            ).then((scanned) async {
+                              if (scanned == true && mounted) {
+                                final boleta = ref.read(boletaQrProvider);
+                                if (boleta != null) {
+                                  if (boleta.dni.isNotEmpty) {
+                                    _dniSearchController.text = boleta.dni;
+                                    await _queryDniOnline();
+                                  }
+                                }
+                              }
+                            });
+                          },
                         ),
-                        icon: const Icon(Icons.document_scanner_rounded, size: 20),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const BoletaUploadScreen()),
-                          ).then((_) {
-                            final boleta = ref.read(boletaScaneadaProvider);
-                            if (boleta != null && mounted) {
-                              _showAnalysisModal(context);
-                            }
-                          });
-                        },
-                      ),
-                      const SizedBox(width: 6),
+                      ],
+                      SizedBox(width: 6),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF1691D5),
-                          foregroundColor: const Color(0xFF202632),
+                          foregroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                         onPressed: _isSearching ? null : _queryDniOnline,
                         child: _isSearching
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF202632)),
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Theme.of(context).colorScheme.surfaceContainerHigh),
                               )
-                            : const Icon(Icons.send_rounded, size: 18),
+                            : Icon(Icons.send_rounded, size: 18),
                       ),
                     ],
                   ),
                 ),
 
                 if (_searchError != null) ...[
-                  const SizedBox(height: 12),
-                  Text(_searchError!, style: const TextStyle(color: Colors.redAccent, fontSize: 12), textAlign: TextAlign.center),
+                  SizedBox(height: 12),
+                  Text(_searchError!, style: TextStyle(color: Colors.redAccent, fontSize: 12), textAlign: TextAlign.center),
                 ],
-                const SizedBox(height: 20),
+                SizedBox(height: 20),
               ],
 
               // Render corresponding tab content based on search results
@@ -538,21 +541,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                                       height: 80,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: const Color(0xFF1691D5).withOpacity(0.08),
-                                        border: Border.all(color: const Color(0xFF1691D5).withOpacity(0.2), width: 1.5),
+                                        color: const Color(0xFF1691D5).withValues(alpha: 0.08),
+                                        border: Border.all(color: const Color(0xFF1691D5).withValues(alpha: 0.2), width: 1.5),
                                       ),
-                                      child: const Icon(Icons.person_search_rounded, size: 38, color: Color(0xFF1691D5)),
+                                      child: Icon(Icons.person_search_rounded, size: 38, color: Color(0xFF1691D5)),
                                     ),
                                   ),
-                                  const SizedBox(height: 16),
-                                  const Text(
+                                  SizedBox(height: 16),
+                                  Text(
                                     'Busca un cliente por DNI',
-                                    style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 15, fontWeight: FontWeight.w600),
                                   ),
-                                  const SizedBox(height: 6),
-                                  const Text(
+                                  SizedBox(height: 6),
+                                  Text(
                                     'Ingresa el número de documento\npara cargar el reporte de crédito.',
-                                    style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                                    style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 12),
                                     textAlign: TextAlign.center,
                                   ),
                                 ],
@@ -573,11 +576,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
             _tabKey++;
           });
         },
-        backgroundColor: const Color(0xFF1A2235),
+        backgroundColor: Theme.of(context).cardColor,
         selectedItemColor: const Color(0xFF1691D5),
-        unselectedItemColor: const Color(0xFF64748B),
-        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-        unselectedLabelStyle: const TextStyle(fontSize: 11),
+        unselectedItemColor: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)),
+        selectedLabelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+        unselectedLabelStyle: TextStyle(fontSize: 11),
         type: BottomNavigationBarType.fixed,
         elevation: 0,
         items: [
@@ -591,10 +594,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
             activeIcon: Icon(Icons.visibility_rounded),
             label: 'Ver',
           ),
-          BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.history_rounded, false),
-            activeIcon: _buildNavIcon(Icons.history_rounded, true),
-            label: 'Historial',
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.analytics_outlined),
+            activeIcon: Icon(Icons.analytics_rounded),
+            label: 'Análisis',
           ),
           const BottomNavigationBarItem(
             icon: Icon(Icons.settings_outlined),

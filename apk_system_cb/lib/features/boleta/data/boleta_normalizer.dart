@@ -5,6 +5,9 @@ class BoletaNormalizer {
   static String normalizeLine(String line) {
     String s = line.trim();
 
+    // Eliminar códigos (cid:XX) generados por fuentes no mapeadas en PDFs
+    s = s.replaceAll(RegExp(r'\(cid:\d+\)'), '');
+
     // Corregir letra O reconocida como 0 en contexto numérico
     // Ej: S/35OO.7O → S/3500.70
     s = s.replaceAllMapped(

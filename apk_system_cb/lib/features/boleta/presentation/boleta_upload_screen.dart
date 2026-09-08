@@ -2,14 +2,13 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as pdf;
 
 import '../data/boleta_field_accumulator.dart';
-import '../data/boleta_normalizer.dart';
 import '../data/boleta_validator.dart';
 import '../domain/boleta_model.dart';
 import '../providers/boleta_providers.dart';
+import '../providers/boleta_qr_provider.dart';
 import 'boleta_review_sheet.dart';
 
 /// Pantalla para subir e importar Boletas de Pago MINEDU EXCLUSIVAMENTE en formato PDF.
@@ -150,56 +149,112 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
     }
   }
 
-  /// Construye un RecognizedText sintético para el Zone Mapper a partir del texto del PDF
-  RecognizedText _buildFakeRecognizedTextFromLines(List<String> rawLines) {
-    final blocks = <TextBlock>[];
-    final lines = BoletaNormalizer.normalizeLines(rawLines);
-
-    // Crear bloques virtuales ordenados de arriba a abajo
-    double currentY = 50.0;
-    for (final lineText in lines) {
-      final textLine = TextLine(
-        text: lineText,
-        elements: const [],
-        boundingBox: Rect.fromLTWH(100, currentY, 600, 20),
-        recognizedLanguages: const ['es'],
-        cornerPoints: const [],
-        angle: 0.0,
-        confidence: 1.0,
-      );
-
-      final block = TextBlock(
-        text: lineText,
-        lines: [textLine],
-        boundingBox: Rect.fromLTWH(100, currentY, 600, 20),
-        recognizedLanguages: const ['es'],
-        cornerPoints: const [],
-      );
-
-      blocks.add(block);
-      currentY += 25.0;
-    }
-
-    return RecognizedText(text: lines.join('\n'), blocks: blocks);
-  }
-
   void _showErrorSnackBar(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(msg), backgroundColor: Colors.redAccent),
     );
   }
 
-  void _confirmAndUse() {
+  Future<void> _confirmAndUse() async {
     if (_extractedBoleta == null) return;
+    
+    final datos = _extractedBoleta!.toBoletaDatos();
+    if (datos.esAntigua && mounted) {
+      final bool? continuar = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Theme.of(context).cardColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Colors.amber.withValues(alpha: 0.3)),
+          ),
+          title: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 28),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Alerta: Boleta Antigua',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'La boleta PDF obtenida corresponde al periodo "${_extractedBoleta!.encabezado.periodo}", la cual tiene 2 meses o más de antigüedad.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+                ),
+                child: const Text(
+                  '⚠️ Se recomienda solicitar al docente la boleta del mes actual o anterior para una evaluación válida.',
+                  style: TextStyle(
+                    color: Colors.amber,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(
+                'Cancelar',
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.amber,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'Usar de todos modos',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (continuar != true) return;
+    }
+
     ref.read(boletaScaneadaProvider.notifier).set(_extractedBoleta!);
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('✅ Datos de boleta cargados en la evaluación.'),
-        backgroundColor: Colors.teal,
-        duration: Duration(seconds: 4),
-      ),
-    );
+    ref.read(boletaQrProvider.notifier).setBoleta(datos);
+    if (mounted) {
+      Navigator.of(context).pop(true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✅ Datos de boleta cargados en la evaluación.'),
+          backgroundColor: Colors.teal,
+          duration: Duration(seconds: 4),
+        ),
+      );
+    }
   }
 
   void _showDetailedReview() {
@@ -221,15 +276,20 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = const Color(0xFF1691D5);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final subtextColor = onSurface.withValues(alpha: 0.65);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1420),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F1420),
-        foregroundColor: Colors.white,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        foregroundColor: onSurface,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Importar Boleta PDF',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: onSurface),
         ),
       ),
       body: SingleChildScrollView(
@@ -238,7 +298,7 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // ── Zona de Carga / Drag Box ────────────────────────────────────
-            _buildUploadDropZone(),
+            _buildUploadDropZone(context, isDark, primaryColor, onSurface, subtextColor),
             const SizedBox(height: 20),
 
             // ── Carga en Progreso ─────────────────────────────────────────
@@ -246,22 +306,29 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
               Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1A2235),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF1691D5).withValues(alpha: 0.3)),
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
-                child: const Column(
+                child: Column(
                   children: [
-                    CircularProgressIndicator(color: Color(0xFF1691D5)),
-                    SizedBox(height: 16),
+                    CircularProgressIndicator(color: primaryColor, strokeWidth: 3),
+                    const SizedBox(height: 16),
                     Text(
                       'Extrayendo datos de la boleta PDF…',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: onSurface, fontWeight: FontWeight.bold, fontSize: 15),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
                       'Mapeando DNI, Período, Ingresos No Afectos y Descuentos',
-                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                      style: TextStyle(color: subtextColor, fontSize: 12),
                     ),
                   ],
                 ),
@@ -270,9 +337,9 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
 
             // ── Resultados de la Extracción ──────────────────────────────
             if (!_isProcessing && _extractedBoleta != null) ...[
-              _buildExtractedDataSummaryCard(),
+              _buildExtractedDataSummaryCard(context, isDark, primaryColor, onSurface, subtextColor),
               const SizedBox(height: 20),
-              _buildActionButtons(),
+              _buildActionButtons(context, onSurface, subtextColor),
             ],
           ],
         ),
@@ -280,61 +347,80 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
     );
   }
 
-  // ── Caja para Seleccionar PDF/Imagen ────────────────────────────────────
-  Widget _buildUploadDropZone() {
+  // ── Caja para Seleccionar PDF ────────────────────────────────────────────
+  Widget _buildUploadDropZone(
+    BuildContext context,
+    bool isDark,
+    Color primaryColor,
+    Color onSurface,
+    Color subtextColor,
+  ) {
     return GestureDetector(
       onTap: _isProcessing ? null : _pickAndProcessFile,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
         decoration: BoxDecoration(
-          color: const Color(0xFF1A2235),
-          borderRadius: BorderRadius.circular(16),
+          color: isDark
+              ? Theme.of(context).cardColor
+              : Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: const Color(0xFF1691D5).withValues(alpha: 0.6),
+            color: primaryColor.withValues(alpha: isDark ? 0.6 : 0.5),
             width: 2,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: primaryColor.withValues(alpha: isDark ? 0.08 : 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Column(
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: const Color(0xFF1691D5).withValues(alpha: 0.15),
+                color: primaryColor.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.picture_as_pdf_rounded,
-                color: Color(0xFF1691D5),
-                size: 40,
+                color: primaryColor,
+                size: 42,
               ),
             ),
             const SizedBox(height: 16),
             Text(
               _selectedFileName ?? 'Toca para seleccionar archivo de Boleta (.pdf)',
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: onSurface,
                 fontWeight: FontWeight.bold,
                 fontSize: 15,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Formatos permitidos: únicamente boletas electrónicas en PDF (.pdf)',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white54, fontSize: 12),
+              style: TextStyle(color: subtextColor, fontSize: 12),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1691D5),
+                backgroundColor: primaryColor,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                elevation: 0,
               ),
               onPressed: _isProcessing ? null : _pickAndProcessFile,
-              icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
-              label: Text(_selectedFileName == null ? 'Buscar PDF' : 'Cambiar PDF'),
+              icon: const Icon(Icons.folder_open_rounded, size: 18),
+              label: Text(
+                _selectedFileName == null ? 'Buscar PDF' : 'Cambiar PDF',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
             ),
           ],
         ),
@@ -343,16 +429,30 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
   }
 
   // ── Resumen de los 6 Campos Clave Extraídos ──────────────────────────────
-  Widget _buildExtractedDataSummaryCard() {
+  Widget _buildExtractedDataSummaryCard(
+    BuildContext context,
+    bool isDark,
+    Color primaryColor,
+    Color onSurface,
+    Color subtextColor,
+  ) {
     final b = _extractedBoleta!;
     final pct = _accumulator.progressPercent;
+    final tealColor = isDark ? const Color(0xFF14B8A6) : const Color(0xFF0D9488);
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2235),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.teal.withValues(alpha: 0.5)),
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: tealColor.withValues(alpha: 0.5), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -360,14 +460,14 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.check_circle_rounded, color: Colors.teal, size: 20),
-                  SizedBox(width: 8),
+                  Icon(Icons.check_circle_rounded, color: tealColor, size: 22),
+                  const SizedBox(width: 8),
                   Text(
                     '6 Campos Clave Procesados',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: onSurface,
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
                     ),
@@ -377,14 +477,14 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.teal.withValues(alpha: 0.2),
+                  color: tealColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.teal),
+                  border: Border.all(color: tealColor),
                 ),
                 child: Text(
                   '$pct%',
-                  style: const TextStyle(
-                    color: Colors.tealAccent,
+                  style: TextStyle(
+                    color: tealColor,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
                   ),
@@ -392,85 +492,113 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
               ),
             ],
           ),
-          const Divider(color: Colors.white10, height: 24),
+          Divider(color: Theme.of(context).dividerColor, height: 24),
 
           // 1. Fecha Boleta
           _fieldRow(
+            context,
             icon: Icons.calendar_today_rounded,
             label: '1. Fecha Boleta',
             value: b.encabezado.periodo.isNotEmpty ? b.encabezado.periodo : 'No detectado',
             ok: b.encabezado.periodo.isNotEmpty,
+            onSurface: onSurface,
+            subtextColor: subtextColor,
+            tealColor: tealColor,
           ),
           const SizedBox(height: 10),
 
           // 2. DNI
           _fieldRow(
+            context,
             icon: Icons.badge_rounded,
             label: '2. DNI Titular',
             value: b.persona.dni.isNotEmpty ? b.persona.dni : 'No detectado',
             ok: RegExp(r'^\d{8}$').hasMatch(b.persona.dni),
+            onSurface: onSurface,
+            subtextColor: subtextColor,
+            tealColor: tealColor,
           ),
           const SizedBox(height: 10),
 
           // 3. Ingresos No Afectos
           _fieldRow(
+            context,
             icon: Icons.card_giftcard_rounded,
             label: '3. Ingresos No Afectos (Bonif/Aguinaldo)',
             value: 'S/ ${b.ingresosNoAfectos.toStringAsFixed(2)}',
             ok: true,
+            onSurface: onSurface,
+            subtextColor: subtextColor,
+            tealColor: tealColor,
           ),
           const SizedBox(height: 10),
 
           // 4. Descuentos Cooperativa
           _fieldRow(
+            context,
             icon: Icons.account_balance_rounded,
             label: '4. Descuentos Coop (MULTIPLESCB / COOPMULT)',
             value: 'S/ ${b.descuentosCooperativaCB.toStringAsFixed(2)}',
             ok: true,
+            onSurface: onSurface,
+            subtextColor: subtextColor,
+            tealColor: tealColor,
           ),
           const SizedBox(height: 10),
 
           // 5. Total Ingresos
           _fieldRow(
+            context,
             icon: Icons.arrow_upward_rounded,
             label: '5. Total Ingresos',
             value: 'S/ ${b.totales.totalIngresos.toStringAsFixed(2)}',
             ok: b.totales.totalIngresos > 0,
+            onSurface: onSurface,
+            subtextColor: subtextColor,
+            tealColor: tealColor,
           ),
           const SizedBox(height: 10),
 
           // 6. Total Descuentos
           _fieldRow(
+            context,
             icon: Icons.arrow_downward_rounded,
             label: '6. Total Descuentos',
             value: 'S/ ${b.totales.totalDescuentos.toStringAsFixed(2)}',
             ok: b.totales.totalDescuentos >= 0,
+            onSurface: onSurface,
+            subtextColor: subtextColor,
+            tealColor: tealColor,
           ),
         ],
       ),
     );
   }
 
-  Widget _fieldRow({
+  Widget _fieldRow(
+    BuildContext context, {
     required IconData icon,
     required String label,
     required String value,
     required bool ok,
+    required Color onSurface,
+    required Color subtextColor,
+    required Color tealColor,
   }) {
     return Row(
       children: [
-        Icon(icon, size: 16, color: ok ? Colors.tealAccent : Colors.white38),
+        Icon(icon, size: 16, color: ok ? tealColor : Theme.of(context).dividerColor),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            style: TextStyle(color: subtextColor, fontSize: 13),
           ),
         ),
         Text(
           value,
           style: TextStyle(
-            color: ok ? Colors.white : Colors.amber,
+            color: ok ? onSurface : (Theme.of(context).brightness == Brightness.dark ? Colors.amberAccent : Colors.amber.shade800),
             fontWeight: FontWeight.bold,
             fontSize: 13,
           ),
@@ -479,19 +607,27 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
     );
   }
 
-  Widget _buildActionButtons() {
+  Widget _buildActionButtons(
+    BuildContext context,
+    Color onSurface,
+    Color subtextColor,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tealColor = isDark ? const Color(0xFF14B8A6) : const Color(0xFF0D9488);
+
     return Column(
       children: [
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.teal,
+            backgroundColor: tealColor,
             foregroundColor: Colors.white,
             minimumSize: const Size.fromHeight(50),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            elevation: 0,
           ),
           icon: const Icon(Icons.analytics_rounded),
           label: const Text(
-            'Usar en Evaluación de Liquidez',
+            'Usar',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           ),
           onPressed: _confirmAndUse,
@@ -499,13 +635,13 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
         const SizedBox(height: 10),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.white70,
-            side: const BorderSide(color: Colors.white24),
+            foregroundColor: onSurface,
+            side: BorderSide(color: Theme.of(context).dividerColor),
             minimumSize: const Size.fromHeight(46),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
-          icon: const Icon(Icons.visibility_rounded, size: 18),
-          label: const Text('Ver desglose completo'),
+          icon: Icon(Icons.visibility_rounded, size: 18, color: onSurface),
+          label: Text('Ver desglose completo', style: TextStyle(color: onSurface)),
           onPressed: _showDetailedReview,
         ),
       ],

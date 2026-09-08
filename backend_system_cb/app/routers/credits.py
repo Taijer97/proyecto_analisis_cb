@@ -10,6 +10,12 @@ from app.schemas import CreditoResponse
 from app.services.credit_sync import fetch_and_sync_credits_by_dni
 from app.services.websocket import manager
 
+import logging
+
+from app.config import settings
+
+logger = logging.getLogger("app.credits")
+
 router = APIRouter(prefix="/credits", tags=["Créditos"])
 
 @router.get("/{dni}", response_model=List[CreditoResponse])
@@ -23,7 +29,8 @@ async def get_credits_by_dni(dni: str, db: AsyncSession = Depends(get_db)):
         .join(Cliente)
         .filter(Cliente.dni == dni)
         .options(
-            selectinload(Credito.cliente),
+            selectinload(Credito.cliente).selectinload(Cliente.telefonos),
+            selectinload(Credito.cliente).selectinload(Cliente.direcciones),
             selectinload(Credito.cronograma)
         )
     )
@@ -38,7 +45,7 @@ async def get_credits_by_dni(dni: str, db: AsyncSession = Depends(get_db)):
         }
     })
     
-    # Broadcast database metrics update
+    # 4. Broadcast database metrics update
     result_count = await db.execute(select(Credito))
     total_credits = len(result_count.scalars().all())
     await manager.broadcast({
@@ -49,5 +56,48 @@ async def get_credits_by_dni(dni: str, db: AsyncSession = Depends(get_db)):
             }
         }
     })
+
+    # 5. Push credit_update al cliente móvil para invalidar su caché
+    if credits:
+        sent = await manager.send_to_user(dni, {
+            "event": "credit_update",
+            "data": {
+                "dni": dni,
+                "creditos_count": len(credits),
+                "action": "sync_complete",
+                "message": "Los datos de tus créditos han sido actualizados"
+            }
+        })
+        if sent > 0:
+            logger.info(f"Push credit_update enviado a {sent} conexión(es) del socio {dni}")
     
     return credits
+
+@router.get("/{dni}/detalle")
+async def get_credit_detail_by_dni(dni: str):
+    """
+    Fetch full contract details, items, movements, and financial summary from Cooperativa CB API
+    https://gnsis-api.jamuywasi.com/api/credito/{dni}/detalle
+    """
+    import httpx
+    url = f"https://gnsis-api.jamuywasi.com/api/credito/{dni}/detalle"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "accept": "application/json",
+        "x-api-key": settings.GNSIS_API_KEY
+    }
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=15.0)) as client:
+            res = await client.get(url, headers=headers)
+            if res.status_code == 200:
+                return res.json()
+            else:
+                raise HTTPException(
+                    status_code=res.status_code,
+                    detail=f"Error consultando detalle del contrato en la API principal: HTTP {res.status_code}"
+                )
+    except httpx.RequestError as e:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=f"Tiempo de espera agotado al consultar la API de detalle: {str(e)}"
+        )

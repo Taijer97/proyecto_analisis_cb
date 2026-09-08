@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, Text, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.database import Base
@@ -62,8 +62,8 @@ class Cliente(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
 
-    telefonos = relationship("Telefono", back_populates="cliente", cascade="all, delete-orphan")
-    direcciones = relationship("Direccion", back_populates="cliente", cascade="all, delete-orphan")
+    telefonos = relationship("Telefono", back_populates="cliente", cascade="all, delete-orphan", lazy="selectin")
+    direcciones = relationship("Direccion", back_populates="cliente", cascade="all, delete-orphan", lazy="selectin")
     creditos = relationship("Credito", back_populates="cliente")
     visitas = relationship("Visita", back_populates="cliente")
 
@@ -316,6 +316,10 @@ class DataUgelFull(Base):
     ley_permanente = Column(Text, nullable=True)
     nacimiento = Column(Date, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), default=func.now(), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint('codmod', name='uq_data_ugel_full_codmod'),
+    )
 
 
 class Comunicado(Base):

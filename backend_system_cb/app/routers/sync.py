@@ -264,13 +264,44 @@ async def query_and_sync_dni(dni: str, db: AsyncSession = Depends(get_db)):
             "tipser": local_ugel.tipser
         }
     # 2. Fetch from Cooperativa CB and sync into local MySQL DB
-    await fetch_and_sync_credits_by_dni(dni, db)
+    synced_list = await fetch_and_sync_credits_by_dni(dni, db)
     
     # 3. Query DB to return credit details
     result_client = await db.execute(select(Cliente).filter(Cliente.dni == dni))
     client = result_client.scalars().first()
-    
-    if not client:
+
+    if client and (synced_list == [] or synced_list is None):
+        # Delete any fake fallback 1000.0 credits created by past parsing errors
+        result_fake = await db.execute(
+            select(Credito).filter(
+                Credito.cliente_id == client.id,
+                Credito.numero_contrato.like("CONV-%"),
+                Credito.monto_prestado == 1000.0
+            )
+        )
+        fake_credits = result_fake.scalars().all()
+        if fake_credits:
+            for fc in fake_credits:
+                await db.delete(fc)
+            await db.commit()
+
+    if client:
+        # Check if existing client record has generic name and ugel_data is available with real names
+        is_generic_name = (
+            not client.nombres 
+            or client.nombres == "Cliente" 
+            or client.nombres.startswith("Cliente ")
+            or client.apellidos == dni 
+            or client.apellidos == "Sincronizado"
+        )
+        if is_generic_name and ugel_data and ugel_data.get("nombres"):
+            client.nombres = ugel_data["nombres"]
+            apellidos_ugel = f"{ugel_data.get('apellido_paterno') or ''} {ugel_data.get('apellido_materno') or ''}".strip()
+            if apellidos_ugel:
+                client.apellidos = apellidos_ugel
+            await db.commit()
+            await db.refresh(client)
+    else:
         if ugel_data:
             client = Cliente(
                 dni=dni,

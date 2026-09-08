@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import '../../../core/network/dio_client.dart';
 import '../../../core/providers/providers.dart';
 import '../../../core/widgets/custom_confirm_dialog.dart';
 import '../data/jamuywasi_offline_service.dart';
@@ -149,7 +148,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
           }).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1420),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(
         children: [
           // Animated Background
@@ -175,27 +174,27 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                     children: [
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.05),
+                          color: Theme.of(context).cardColor,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                          border: Border.all(color: Theme.of(context).dividerColor),
                         ),
                         child: IconButton(
-                          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+                          icon: Icon(Icons.arrow_back_ios_new_rounded, color: Theme.of(context).colorScheme.onSurface, size: 20),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Descarga Offline por Sede',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.bold),
                         ),
                       ),
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.05),
+                          color: Theme.of(context).cardColor,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                          border: Border.all(color: Theme.of(context).dividerColor),
                         ),
                         child: IconButton(
                           icon: const Icon(Icons.refresh_rounded, color: Color(0xFF1691D5)),
@@ -216,13 +215,13 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Header Info Card (Glassmorphism)
+                        // Header Info Card
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.05),
+                            color: Theme.of(context).cardColor,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                            border: Border.all(color: Theme.of(context).dividerColor),
                           ),
                           child: Row(
                             children: [
@@ -239,16 +238,16 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'Cooperativa CB - Datos Offline',
-                                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 15),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
                                       _isOnline
                                           ? 'Las descargas se ejecutan en segundo plano. Puedes salir de esta pantalla y usar la app mientras se descargan los créditos.'
                                           : 'Estás en modo sin conexión. Se muestran únicamente las sedes almacenadas en este dispositivo.',
-                                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65), fontSize: 12),
                                     ),
                                   ],
                                 ),
@@ -256,7 +255,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        SizedBox(height: 16),
 
                         // Offline Indicator Banner if offline
                         if (!_isOnline) ...[
@@ -269,23 +268,23 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.wifi_off_rounded, color: Colors.amber, size: 20),
-                                const SizedBox(width: 10),
+                                Icon(Icons.wifi_off_rounded, color: Colors.amber, size: 20),
+                                SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     'Modo Offline: Mostrando ${displayedSedes.length} de ${_sedesList.length} sedes guardadas.',
-                                    style: const TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.bold),
+                                    style: TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.bold),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: 16),
                         ],
 
                         Text(
                           _isOnline ? 'Sedes Disponibles para Sincronizar' : 'Sedes Almacenadas Offline',
-                          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 12),
 
@@ -300,22 +299,22 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                           Container(
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.05),
+                              color: Theme.of(context).cardColor,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
                             ),
                             child: Column(
-                              children: const [
-                                Icon(Icons.wifi_off_rounded, color: Colors.amber, size: 48),
-                                SizedBox(height: 14),
+                              children: [
+                                const Icon(Icons.wifi_off_rounded, color: Colors.amber, size: 48),
+                                const SizedBox(height: 14),
                                 Text(
                                   'Sin Sedes Guardadas',
-                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 16),
                                 ),
-                                SizedBox(height: 8),
+                                const SizedBox(height: 8),
                                 Text(
                                   'No hay datos de sedes descargadas en este teléfono.\nConéctate a internet para realizar la primera descarga por sede.',
-                                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65), fontSize: 12),
                                   textAlign: TextAlign.center,
                                 ),
                               ],
@@ -347,14 +346,14 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                 margin: const EdgeInsets.only(bottom: 12),
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.05),
+                                  color: Theme.of(context).cardColor,
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
                                     color: isDownloading
                                         ? const Color(0xFF1691D5)
                                         : hasCache
                                             ? const Color(0xFF10B981).withValues(alpha: 0.4)
-                                            : Colors.white.withValues(alpha: 0.08),
+                                            : Theme.of(context).dividerColor,
                                     width: isDownloading ? 1.5 : 1,
                                   ),
                                 ),
@@ -370,7 +369,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                                 ? const Color(0xFF1691D5).withValues(alpha: 0.15)
                                                 : hasCache
                                                     ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                                                    : Colors.white.withValues(alpha: 0.05),
+                                                    : Theme.of(context).dividerColor.withValues(alpha: 0.5),
                                             shape: BoxShape.circle,
                                           ),
                                           child: Icon(
@@ -383,7 +382,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                                 ? const Color(0xFF1691D5)
                                                 : hasCache
                                                     ? const Color(0xFF10B981)
-                                                    : Colors.white60,
+                                                    : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
                                             size: 22,
                                           ),
                                         ),
@@ -394,8 +393,8 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                             children: [
                                               Text(
                                                 nombre,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
+                                                style: TextStyle(
+                                                  color: Theme.of(context).colorScheme.onSurface,
                                                   fontWeight: FontWeight.bold,
                                                   fontSize: 14,
                                                 ),
@@ -474,13 +473,13 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                             decoration: BoxDecoration(
-                                              color: Colors.white.withValues(alpha: 0.1),
+                                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
                                               borderRadius: BorderRadius.circular(12),
                                             ),
-                                            child: const Text(
+                                            child: Text(
                                               'Pendiente',
                                               style: TextStyle(
-                                                color: Color(0xFF94A3B8),
+                                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.bold,
                                               ),
@@ -494,7 +493,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                     if (hasCache && !isDownloading)
                                       Text(
                                         'Última sync: $fechaDescarga',
-                                        style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 11),
                                       ),
 
                                     // Download Progress Bar & Counter
@@ -506,7 +505,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                           Expanded(
                                             child: Text(
                                               statusMsg.isNotEmpty ? statusMsg : 'Descargando créditos...',
-                                              style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 12),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
@@ -526,7 +525,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                         borderRadius: BorderRadius.circular(6),
                                         child: LinearProgressIndicator(
                                           value: progress,
-                                          backgroundColor: Colors.white.withValues(alpha: 0.1),
+                                          backgroundColor: Theme.of(context).dividerColor,
                                           color: const Color(0xFF1691D5),
                                           minHeight: 8,
                                         ),
@@ -577,12 +576,12 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                             decoration: BoxDecoration(
-                                              color: Colors.black26,
+                                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
                                               borderRadius: BorderRadius.circular(4),
                                             ),
                                             child: Text(
                                               'Progreso: $procesados / $total archivos',
-                                              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
+                                              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 11, fontWeight: FontWeight.w600),
                                             ),
                                           ),
                                         ],
@@ -631,7 +630,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                         decoration: BoxDecoration(
                                           gradient: LinearGradient(
                                             colors: hasCache 
-                                                ? [const Color(0xFF1A2235), const Color(0xFF1A2235)]
+                                                ? [Theme.of(context).cardColor, Theme.of(context).cardColor]
                                                 : [const Color(0xFF1691D5), const Color(0xFF1691D5).withValues(alpha: 0.8)],
                                           ),
                                           borderRadius: BorderRadius.circular(10),
@@ -641,7 +640,7 @@ class _SedesDownloadScreenState extends ConsumerState<SedesDownloadScreen> with 
                                           style: ElevatedButton.styleFrom(
                                             backgroundColor: Colors.transparent,
                                             shadowColor: Colors.transparent,
-                                            foregroundColor: Colors.white,
+                                            foregroundColor: hasCache ? Theme.of(context).colorScheme.onSurface : Colors.white,
                                             shape: RoundedRectangleBorder(
                                               borderRadius: BorderRadius.circular(10),
                                             ),

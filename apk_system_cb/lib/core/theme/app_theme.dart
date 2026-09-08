@@ -264,15 +264,179 @@ class AppTextStyles {
 class AppTheme {
   AppTheme._();
 
+  static ThemeData get lightTheme {
+    return ThemeData(
+      brightness: Brightness.light,
+      primaryColor: AppColors.accentBlue,
+      scaffoldBackgroundColor: const Color(0xFFF1F5F9), // Slate-100
+      cardColor: Colors.white,
+      dividerColor: const Color(0xFFE2E8F0),  // Slate-200
+      colorScheme: ColorScheme.light(
+        primary: AppColors.accentBlue,
+        secondary: AppColors.accentGreen,
+        surface: Colors.white,
+        surfaceContainerHighest: const Color(0xFFE2E8F0), // shimmer skeleton
+        surfaceContainerHigh: const Color(0xFFEFF2F6),    // shimmer skeleton alt
+        error: AppColors.accentRed,
+        onPrimary: Colors.white,
+        onSecondary: Colors.white,
+        onSurface: const Color(0xFF1E293B), // Dark text on light surface
+        onError: Colors.white,
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+        ),
+        titleTextStyle: TextStyle(
+          color: Color(0xFF0F172A),
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+        iconTheme: IconThemeData(color: Color(0xFF0F172A)),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 2,
+        shadowColor: Colors.black.withValues(alpha: 0.1),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        margin: EdgeInsets.zero,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.accentBlue,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          elevation: 0,
+          textStyle: AppTextStyles.buttonText,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.accentBlue,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFFF8FAFC),
+        labelStyle: const TextStyle(color: Color(0xFF64748B)),
+        hintStyle: const TextStyle(color: Color(0xFFCBD5E1)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.accentBlue, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.accentRed),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.accentRed, width: 1.5),
+        ),
+        errorStyle: const TextStyle(color: AppColors.accentRed, fontSize: 11),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: Color(0xFFE2E8F0),
+        thickness: 1,
+        space: 1,
+      ),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: Color(0xFFF8FAFC),
+        elevation: 0,
+      ),
+      tabBarTheme: const TabBarThemeData(
+        labelColor: AppColors.accentBlue,
+        unselectedLabelColor: Color(0xFF64748B),
+        indicatorColor: AppColors.accentBlue,
+        dividerColor: Colors.transparent,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        elevation: 10,
+        titleTextStyle: const TextStyle(
+          color: Color(0xFF0F172A),
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+        contentTextStyle: const TextStyle(
+          color: Color(0xFF475569),
+          fontSize: 13,
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: const Color(0xFFF1F5F9),
+        labelStyle: const TextStyle(
+          color: Color(0xFF475569),
+          fontSize: 11,
+          letterSpacing: 0.2,
+        ),
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: Colors.white,
+        contentTextStyle: const TextStyle(
+          color: Color(0xFF475569),
+          fontSize: 13,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: Color(0xFFE2E8F0))
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.accentBlue,
+      ),
+      iconTheme: const IconThemeData(
+        color: Color(0xFF64748B),
+        size: 22,
+      ),
+      listTileTheme: const ListTileThemeData(
+        textColor: Color(0xFF0F172A),
+        iconColor: Color(0xFF64748B),
+        tileColor: Colors.transparent,
+      ),
+      textTheme: const TextTheme(
+        bodyLarge: TextStyle(color: Color(0xFF0F172A)),
+        bodyMedium: TextStyle(color: Color(0xFF334155)),
+        bodySmall: TextStyle(color: Color(0xFF64748B)),
+      ),
+      useMaterial3: true,
+    );
+  }
+
   static ThemeData get darkTheme {
     return ThemeData(
       brightness: Brightness.dark,
       primaryColor: AppColors.accentBlue,
       scaffoldBackgroundColor: AppColors.bgDeep,
+      cardColor: AppColors.bgSurface,
+      dividerColor: Colors.white.withValues(alpha: 0.08),
       colorScheme: ColorScheme.dark(
         primary: AppColors.accentBlue,
         secondary: AppColors.accentGreen,
         surface: AppColors.bgSurface,
+        surfaceContainerHighest: const Color(0xFF243044), // shimmer skeleton
+        surfaceContainerHigh: const Color(0xFF1E2D42),    // shimmer skeleton alt
         error: AppColors.accentRed,
         onPrimary: Colors.white,
         onSecondary: Colors.white,
@@ -388,6 +552,11 @@ class AppTheme {
         textColor: AppColors.textPrimary,
         iconColor: AppColors.textSecondary,
         tileColor: Colors.transparent,
+      ),
+      textTheme: const TextTheme(
+        bodyLarge: TextStyle(color: Colors.white),
+        bodyMedium: TextStyle(color: AppColors.textSecondary),
+        bodySmall: TextStyle(color: AppColors.textMuted),
       ),
       useMaterial3: true,
     );

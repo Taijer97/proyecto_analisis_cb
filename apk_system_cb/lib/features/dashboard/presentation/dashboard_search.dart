@@ -82,17 +82,31 @@ extension DashboardSearch on _DashboardScreenState {
     try {
       final offlineMatch = await JamuywasiOfflineService.searchOfflineByDni(dni);
       if (offlineMatch != null && mounted) {
-        final creditoObj = offlineMatch['credito'] as Map<String, dynamic>? ?? {};
         setState(() {
           _searchResults = [offlineMatch];
           _creditData = offlineMatch;
+
+          // Real Jamuywasi structure: {consulta, credito:{cliente, dni,...}, resumen_cuotas, historial_cuotas}
+          final creditoInner = offlineMatch['credito'] as Map<String, dynamic>? ?? {};
+          final clienteDni = offlineMatch['dni']?.toString()
+              ?? creditoInner['dni']?.toString()
+              ?? offlineMatch['consulta']?['dni']?.toString()
+              ?? '';
+          final clienteNombre = offlineMatch['cliente_nombre']?.toString()
+              ?? creditoInner['cliente']?.toString()
+              ?? 'Cliente Offline';
+
           _clientInfo = {
-            'nombres': offlineMatch['cliente_nombre'] ?? creditoObj['cliente'] ?? 'Cliente Offline',
-            'dni': offlineMatch['dni'],
-            'codigo_modular': offlineMatch['ugel_data']?['codmod'] ?? creditoObj['codigo_modular'] ?? '',
+            'nombres': clienteNombre,
+            'dni': clienteDni,
+            'codigo_modular': offlineMatch['ugel_data']?['codmod']
+                ?? creditoInner['codigo_modular']
+                ?? '',
             'email': '',
           };
-          _ugelData = offlineMatch['ugel_data'] != null ? Map<String, dynamic>.from(offlineMatch['ugel_data']) : null;
+          _ugelData = offlineMatch['ugel_data'] != null
+              ? Map<String, dynamic>.from(offlineMatch['ugel_data'])
+              : null;
           _searchError = null;
           _isSearching = false;
         });
@@ -128,6 +142,15 @@ extension DashboardSearch on _DashboardScreenState {
                 _searchResults = creditos;
                 _clientInfo = data['cliente'] != null ? Map<String, dynamic>.from(data['cliente']) : null;
                 _ugelData = data['ugel_data'] != null ? Map<String, dynamic>.from(data['ugel_data']) : null;
+                if (_clientInfo != null && _ugelData != null) {
+                  final String nombresCli = _clientInfo!['nombres']?.toString() ?? '';
+                  if (nombresCli.isEmpty || nombresCli.startsWith('Cliente')) {
+                    if (_ugelData!['nombres'] != null) {
+                      _clientInfo!['nombres'] = _ugelData!['nombres'];
+                      _clientInfo!['apellidos'] = '${_ugelData!['apellido_paterno'] ?? ''} ${_ugelData!['apellido_materno'] ?? ''}'.trim();
+                    }
+                  }
+                }
                 _creditData = Map<String, dynamic>.from(creditos.first);
                 _isSearching = false;
                });
@@ -171,18 +194,25 @@ extension DashboardSearch on _DashboardScreenState {
 
     try {
       final response = await http.get(
-        Uri.parse('https://gnsis-api.jamuywasi.com/api/loans/prestamos/$dni'),
+        Uri.parse('https://gnsis-api.jamuywasi.com/api/prestamos/$dni?por_pagina=200&estado=En%20curso'),
         headers: {
           'Content-Type': 'application/json',
+          'accept': 'application/json',
+          'x-api-key': '8598a641a090cf8cb71b2e5a918e9adf',
           'User-Agent': 'SystemCreditApp/1.0',
         },
-      ).timeout(const Duration(seconds: 8));
+      ).timeout(const Duration(seconds: 45));
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> body = json.decode(response.body);
-        if (body['success'] == true && body['data'] != null && body['data']['data'] != null) {
-          final List content = body['data']['data']['content'] ?? [];
-          final filtered = content.where((loan) => loan['loanStatus1Desc'] == 'En curso').toList();
+        if (body['success'] == true) {
+          List content = [];
+          if (body['prestamos'] is List) {
+            content = body['prestamos'];
+          } else if (body['data'] != null && body['data']['data'] != null) {
+            content = body['data']['data']['content'] ?? [];
+          }
+          final filtered = content.where((loan) => loan['estado'] == 'En curso' || loan['loanStatus1Desc'] == 'En curso').toList();
           if (mounted) {
             setState(() {
               _pendingLoans = filtered;
@@ -205,7 +235,18 @@ extension DashboardSearch on _DashboardScreenState {
   }
 
   void _copyCreditToClipboard(Map<String, dynamic> cMap) {
-    final clientName = _clientInfo?['nombres'] ?? 'No especificado';
+    final String clientName;
+    final String nombresCli = _clientInfo?['nombres']?.toString() ?? '';
+    final String apellidosCli = _clientInfo?['apellidos']?.toString() ?? '';
+    if (_clientInfo != null && nombresCli.isNotEmpty && !nombresCli.startsWith('Cliente')) {
+      clientName = '$nombresCli $apellidosCli'.trim();
+    } else if (_ugelData != null) {
+      clientName = '${_ugelData!['nombres'] ?? ''} ${_ugelData!['apellido_paterno'] ?? ''} ${_ugelData!['apellido_materno'] ?? ''}'.trim();
+    } else {
+      clientName = _clientInfo != null
+          ? '$nombresCli $apellidosCli'.trim()
+          : 'No especificado';
+    }
     final clientDni = _clientInfo?['dni'] ?? _dniSearchController.text.trim();
     final id = cMap['id'] == 0 ? "NUEVO CLIENTE" : (cMap['id']?.toString() ?? 'N/A');
     final double total = _toDouble(cMap['monto_total'] ?? cMap['credito']?['monto_total']);

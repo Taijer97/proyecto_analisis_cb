@@ -267,7 +267,7 @@ class _BoletaLiveScannerScreenState
           if (_isCameraInitialized)
             IconButton(
               icon: Icon(_flashOn ? Icons.flash_on : Icons.flash_off,
-                  color: _flashOn ? Colors.amber : Colors.white54),
+                  color: _flashOn ? Colors.amber : Theme.of(context).dividerColor),
               onPressed: _toggleFlash,
               tooltip: 'Flash',
             ),
@@ -337,7 +337,7 @@ class _BoletaLiveScannerScreenState
       decoration: BoxDecoration(
         color: Colors.black54,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white24),
+        border: Border.all(color: Theme.of(context).dividerColor),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -355,7 +355,7 @@ class _BoletaLiveScannerScreenState
               child: Text(
                 '${lvl.toStringAsFixed(lvl == lvl.toInt() ? 0 : 1)}x',
                 style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.white70,
+                  color: isSelected ? Colors.white : Theme.of(context).dividerColor,
                   fontSize: 11,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
@@ -382,7 +382,7 @@ class _BoletaLiveScannerScreenState
                 border: Border.all(color: const Color(0xFF1691D5), width: 2),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Center(
+              child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -398,7 +398,7 @@ class _BoletaLiveScannerScreenState
                     Text(
                       'Luego presiona INICIAR\ny muévela lentamente',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                      style: TextStyle(color: Theme.of(context).dividerColor, fontSize: 12),
                     ),
                   ],
                 ),
@@ -456,7 +456,7 @@ class _BoletaLiveScannerScreenState
           _actionButton(
             icon: Icons.replay_rounded,
             label: 'Reiniciar',
-            color: Colors.white24,
+            color: Theme.of(context).dividerColor,
             onTap: _resetScanning,
           ),
           _actionButton(
@@ -567,7 +567,7 @@ class _BoletaLiveScannerScreenState
             width: 36, height: 4,
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
-              color: Colors.white24,
+              color: Theme.of(context).dividerColor,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -578,7 +578,7 @@ class _BoletaLiveScannerScreenState
             children: [
               Expanded(
                 child: Text(_statusMessage,
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    style: TextStyle(color: Theme.of(context).dividerColor, fontSize: 11),
                     overflow: TextOverflow.ellipsis),
               ),
               Container(
@@ -607,7 +607,7 @@ class _BoletaLiveScannerScreenState
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6,
-              backgroundColor: Colors.white12,
+              backgroundColor: Theme.of(context).dividerColor,
               valueColor: AlwaysStoppedAnimation(_progressColor(progress)),
             ),
           ),
@@ -624,10 +624,10 @@ class _BoletaLiveScannerScreenState
                 decoration: BoxDecoration(
                   color: done
                       ? Colors.teal.withOpacity(0.15)
-                      : Colors.white.withOpacity(0.05),
+                      : Theme.of(context).dividerColor,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: done ? Colors.teal.withOpacity(0.5) : Colors.white12,
+                    color: done ? Colors.teal.withOpacity(0.5) : Theme.of(context).dividerColor,
                   ),
                 ),
                 child: Row(
@@ -635,14 +635,14 @@ class _BoletaLiveScannerScreenState
                   children: [
                     Icon(
                       done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                      color: done ? Colors.teal : Colors.white30,
+                      color: done ? Colors.teal : Theme.of(context).dividerColor,
                       size: 12,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       e.key,
                       style: TextStyle(
-                        color: done ? Colors.white : Colors.white38,
+                        color: done ? Colors.white : Theme.of(context).dividerColor,
                         fontSize: 10,
                         fontWeight: done ? FontWeight.bold : FontWeight.normal,
                       ),
@@ -661,6 +661,6 @@ class _BoletaLiveScannerScreenState
     if (p >= 1.0) return Colors.teal;
     if (p >= 0.6) return const Color(0xFF1691D5);
     if (p >= 0.3) return Colors.amber;
-    return Colors.white54;
+    return Theme.of(context).dividerColor;
   }
 }
