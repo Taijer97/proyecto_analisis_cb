@@ -144,6 +144,7 @@ class _ClientRegisterScreenState extends ConsumerState<ClientRegisterScreen> {
         await storage.saveSession(
           dni: dni,
           clientName: '$_clientNombres $_clientApellidos',
+          token: response.data?['access_token']?.toString(),
           pin: pin,
         );
 

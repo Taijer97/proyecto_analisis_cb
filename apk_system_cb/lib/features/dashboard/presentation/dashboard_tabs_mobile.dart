@@ -924,10 +924,14 @@ extension DashboardTabsMobile on _DashboardScreenState {
               itemBuilder: (context, index) {
                 final item = movements[index];
                 final int number = _toInt(item['numero']);
-                final double value = _toDouble(item['monto']);
-                final String dateRaw = item['fecha_vencimiento'] ?? '';
+                
+                final double montoBase = _toDouble(item['monto'] ?? item['monto_cuota'] ?? item['cuota']);
+                final double montoPagado = _toDouble(item['monto_pagado'] ?? item['monto_cobrado']);
+                final double value = (montoPagado == 0) ? montoBase : montoPagado;
+
+                final String dateRaw = item['fecha_vencimiento'] ?? item['fecha_pago'] ?? '';
                 final String date = dateRaw.length >= 10 ? dateRaw.substring(0, 10) : dateRaw;
-                final String color = item['color'];
+                final String color = item['color'] ?? '';
                 
                 final bool isMissed = color == 'NEGRO' || item['estado'] == 'NO_COBRADA';
 

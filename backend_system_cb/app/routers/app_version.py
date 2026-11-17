@@ -7,6 +7,7 @@ import os
 import shutil
 import logging
 from app.database import get_db
+from app.security import require_roles, PANEL_ROLES, STAFF_ROLES
 from app.models import AppVersion
 from app.schemas import AppVersionResponse
 
@@ -15,7 +16,7 @@ logger = logging.getLogger("app.app_version_router")
 
 UPLOAD_DIR = "uploads/apks"
 
-@router.post("", response_model=AppVersionResponse)
+@router.post("", response_model=AppVersionResponse, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def create_version(
     request: Request,
     version_code: int = Form(...),
@@ -108,7 +109,7 @@ async def get_latest_active_version(request: Request, db: AsyncSession = Depends
         apk_url=apk_url
     )
 
-@router.get("", response_model=List[AppVersionResponse])
+@router.get("", response_model=List[AppVersionResponse], dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def list_versions(request: Request, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(AppVersion).order_by(desc(AppVersion.version_code)))
     versions = result.scalars().all()
@@ -130,7 +131,7 @@ async def list_versions(request: Request, db: AsyncSession = Depends(get_db)):
         ))
     return response
 
-@router.put("/{id}/activar", response_model=AppVersionResponse)
+@router.put("/{id}/activar", response_model=AppVersionResponse, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def activate_version(id: int, request: Request, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(AppVersion).filter(AppVersion.id == id))
     v = result.scalars().first()
@@ -160,7 +161,7 @@ async def activate_version(id: int, request: Request, db: AsyncSession = Depends
         apk_url=apk_url
     )
 
-@router.delete("/{id}")
+@router.delete("/{id}", dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def delete_version(id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(AppVersion).filter(AppVersion.id == id))
     v = result.scalars().first()

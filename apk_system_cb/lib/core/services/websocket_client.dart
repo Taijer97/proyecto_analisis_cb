@@ -39,7 +39,11 @@ class WebSocketClient {
     
     // Replace http/https with ws/wss dynamically to support any backend host/IP
     String derived = baseUrl.replaceAll('https://', 'wss://').replaceAll('http://', 'ws://');
-    String activeUrl = '$derived/ws?client_type=flutter&user_id=$userId';
+    final token = await storage.read(key: 'jwt_token');
+    final tokenParam = (token != null && token.isNotEmpty)
+        ? '&token=${Uri.encodeQueryComponent(token)}'
+        : '';
+    String activeUrl = '$derived/ws?client_type=flutter&user_id=$userId$tokenParam';
 
     try {
       // Connect using IOWebSocketChannel to pass headers needed to bypass ngrok landing pages

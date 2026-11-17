@@ -27,7 +27,8 @@ from app.config import settings
 from app.database import engine, Base, get_db
 from app.models import Role, Usuario, Producto, Sede
 from app.routers import auth, sync, credits, websocket, sedes, data_ugel, comunicado, app_version
-from app.routers.auth import get_password_hash
+from app.routers.auth import get_password_hash, verify_password
+import secrets
 from sqlalchemy import text
 from sqlalchemy.future import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,8 +48,10 @@ app = FastAPI(
 # Manage CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    # Orígenes permitidos: variable CORS_ORIGINS separada por comas (ej. "https://panel.midominio.com").
+    # Sin cookies de sesión (se usa Bearer), así que allow_credentials no es necesario.
+    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -124,8 +127,17 @@ async def startup_db_setup():
             
             if admin_role:
                 result_user = await db.execute(select(Usuario).filter(Usuario.username == "admin"))
-                if not result_user.scalars().first():
-                    admin_pwd = get_password_hash("123456")
+                existing_admin = result_user.scalars().first()
+                if existing_admin and verify_password("123456", existing_admin.hashed_password):
+                    logger.warning(
+                        "SEGURIDAD: el usuario 'admin' sigue con la contraseña por defecto '123456'. "
+                        "Cámbiala cuanto antes."
+                    )
+                if not existing_admin:
+                    initial_pwd = os.getenv("ADMIN_INITIAL_PASSWORD") or secrets.token_urlsafe(12)
+                    if not os.getenv("ADMIN_INITIAL_PASSWORD"):
+                        logger.warning(f"SEGURIDAD: usuario 'admin' creado con contraseña generada: {initial_pwd} (cámbiala tras el primer ingreso)")
+                    admin_pwd = get_password_hash(initial_pwd)
                     admin_user = Usuario(
                         username="admin",
                         dni="00000000",

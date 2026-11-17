@@ -24,7 +24,7 @@ class Settings:
     )
     
     # JWT Auth Configuration
-    JWT_SECRET: str = os.getenv("JWT_SECRET", "super-secret-key-change-in-production")
+    JWT_SECRET: str = os.getenv("JWT_SECRET", "")
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
     
@@ -33,3 +33,9 @@ class Settings:
     REDIS_PORT: int = int(os.getenv("REDIS_PORT", "6379"))
 
 settings = Settings()
+
+if not settings.JWT_SECRET or settings.JWT_SECRET == "super-secret-key-change-in-production" or len(settings.JWT_SECRET) < 16:
+    raise RuntimeError(
+        "JWT_SECRET no está configurado o es inseguro. Define en .env un valor aleatorio largo, "
+        "por ejemplo: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+    )

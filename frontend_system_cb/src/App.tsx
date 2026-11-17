@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
-import { Activity, Compass, Settings, FileText, Shield, RefreshCw, Building2, Database, Megaphone, Download } from 'lucide-react';
+import { Activity, Compass, Settings, FileText, Shield, RefreshCw, Building2, Database, Megaphone, Download, LogOut } from 'lucide-react';
+import { API_BASE_URL, getUser, logout } from './services/auth';
 import NocMonitor from './features/noc/components/NocMonitor';
 import GpsMap from './features/map/components/GpsMap';
 import UsersManagement from './features/admin/UsersManagement';
@@ -50,10 +51,9 @@ const ReportsPlaceholder = () => (
   </div>
 );
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-
 function App() {
   const [activeTab, setActiveTab] = useState('/');
+  const currentUser = getUser();
 
   // Initialize WebSocket connection and fetch real metrics on mount
   useEffect(() => {
@@ -271,9 +271,20 @@ function App() {
 
           {/* Footer Area */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-              <Shield size={12} />
-              <span>SISTEMA AUDITADO</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)', minWidth: 0 }}>
+                <Shield size={12} style={{ flexShrink: 0 }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {currentUser?.nombre_completo || currentUser?.username} ({currentUser?.role})
+                </span>
+              </div>
+              <button
+                onClick={logout}
+                title="Cerrar sesión"
+                style={{ background: 'none', border: 'none', color: 'var(--color-offline)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.7rem', flexShrink: 0 }}
+              >
+                <LogOut size={12} /> Salir
+              </button>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>v1.0.0 (Vite + TS)</span>

@@ -4,6 +4,66 @@ part of 'dashboard_screen.dart';
 /// Search-related methods for _DashboardScreenState.
 extension DashboardSearch on _DashboardScreenState {
 
+  /// Abre la pantalla de escaneo QR de boletas de pago Minedu/UGEL
+  /// y procesa automáticamente el DNI escaneado si se detecta.
+  Future<void> _openQrScanner() async {
+    final scanned = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const BoletaQrScannerScreen()),
+    );
+
+    if (scanned == true && mounted) {
+      final boleta = ref.read(boletaQrProvider);
+      if (boleta != null && boleta.dni.isNotEmpty) {
+        _dniSearchController.text = boleta.dni;
+        await _queryDniOnline();
+      }
+    }
+  }
+
+  /// Limpia por completo la búsqueda actual, boletas escaneadas, resultados y cálculos
+  /// para permitir comenzar una nueva consulta desde cero.
+  void _resetSearchAndState() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _dniSearchController.clear();
+      _ingresoController.clear();
+      _descuentoController.clear();
+      _montoNoAfectoController.clear();
+      _descuentoCbController.clear();
+      _montoNuevoController.clear();
+      _mesesNuevoController.clear();
+      _cuotaNuevoController.clear();
+
+      _searchResults = null;
+      _creditData = null;
+      _clientInfo = null;
+      _ugelData = null;
+      _searchError = null;
+
+      _calculatedLiquidez = null;
+      _evaluationStatus = null;
+      _evaluationMessage = null;
+      _evaluationColor = null;
+
+      _pendingLoans = null;
+      _isLoadingPendingLoans = false;
+      _isSearching = false;
+    });
+
+    ref.read(boletaScaneadaProvider.notifier).clear();
+    ref.read(boletaQrProvider.notifier).clear();
+
+    CustomAlert.show(
+      context,
+      title: 'Consulta Limpiada',
+      message: 'Se han limpiado los datos cargados. Puedes ingresar un nuevo DNI o subir/escanear una boleta.',
+      type: AlertType.info,
+      icon: Icons.cleaning_services_rounded,
+      duration: const Duration(seconds: 2),
+    );
+  }
+
   Future<void> _queryDniOnline() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final dni = _dniSearchController.text.trim();

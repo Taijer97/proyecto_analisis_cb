@@ -1,6 +1,7 @@
 import csv
 import io
 import logging
+import re
 from typing import List, Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
@@ -8,12 +9,23 @@ from sqlalchemy import text, select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.security import require_roles, PANEL_ROLES
 from app.models import DataUgelFull
 from app.schemas import DataUgelResponse, DataUgelUpdate
 from app.services.websocket import manager
 
 logger = logging.getLogger("app.routers.data_ugel")
-router = APIRouter(prefix="/data-ugel", tags=["Base de Datos UGEL"])
+router = APIRouter(
+    prefix="/data-ugel",
+    tags=["Base de Datos UGEL"],
+    dependencies=[Depends(require_roles(*PANEL_ROLES))],
+)
+
+SPANISH_MONTHS = {
+    'ene': 'jan', 'feb': 'feb', 'mar': 'mar', 'abr': 'apr',
+    'may': 'may', 'jun': 'jun', 'jul': 'jul', 'ago': 'aug',
+    'set': 'sep', 'sep': 'sep', 'oct': 'oct', 'nov': 'nov', 'dic': 'dec'
+}
 
 def parse_float(val: str) -> Optional[float]:
     if not val or val.strip() == '':
@@ -26,13 +38,39 @@ def parse_float(val: str) -> Optional[float]:
         return None
 
 def parse_date(val: str) -> Optional[datetime.date]:
-    if not val or val.strip() == '':
+    if not val or not str(val).strip():
         return None
-    for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d-%m-%Y'):
+    clean_val = re.sub(r'\s+', ' ', str(val).strip())
+    formats = [
+        '%d/%m/%Y', '%Y-%m-%d', '%d-%m-%Y', '%Y/%m/%d',
+        '%b %d %Y %I:%M%p', '%b %d %Y %I:%M %p', '%b %d %Y %H:%M:%S', '%b %d %Y',
+        '%d-%b-%Y', '%d/%b/%Y', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%dT%H:%M:%S.%f',
+        '%m/%d/%Y', '%d.%m.%Y'
+    ]
+    for fmt in formats:
         try:
-            return datetime.strptime(val.strip(), fmt).date()
+            return datetime.strptime(clean_val, fmt).date()
         except ValueError:
-            continue
+            pass
+            
+    parts = clean_val.split(' ')
+    if parts:
+        first_word = parts[0].lower()[:3]
+        if first_word in SPANISH_MONTHS:
+            parts[0] = SPANISH_MONTHS[first_word].capitalize()
+            translated_val = ' '.join(parts)
+            for fmt in formats:
+                try:
+                    return datetime.strptime(translated_val, fmt).date()
+                except ValueError:
+                    pass
+
+    try:
+        from dateutil import parser
+        return parser.parse(clean_val, dayfirst=True).date()
+    except Exception:
+        pass
+
     logger.warning(f"No se pudo parsear la fecha: '{val}'")
     return None
 
@@ -324,16 +362,8 @@ async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form("")
                 continue
             dnis_in_csv.add(dni_val)
             csv_rows.append((dni_val, row))
-            
-        # Fetch existing records matching these DNI values
-        existing_records_map = {}
-        if dnis_in_csv:
-            stmt = select(DataUgelFull).filter(DataUgelFull.dni.in_(list(dnis_in_csv)))
-            result = await db.execute(stmt)
-            for rec in result.scalars().all():
-                existing_records_map[rec.dni] = rec
-                
-        # Collect codmod values in CSV to detect conflicts
+
+        # Collect codmods in CSV for full-sync orphan cleanup
         codmods_in_csv = set()
         for _, row in csv_rows:
             codmod_idx = indices.get("codmod")
@@ -342,194 +372,126 @@ async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form("")
                 if codmod_val:
                     codmods_in_csv.add(codmod_val)
 
-        # Fetch existing records by codmod — needed to detect codmod duplicates
-        existing_by_codmod: dict = {}
-        if codmods_in_csv:
-            stmt_cm = select(DataUgelFull).filter(DataUgelFull.codmod.in_(list(codmods_in_csv)))
-            result_cm = await db.execute(stmt_cm)
-            for rec in result_cm.scalars().all():
-                if rec.codmod:
-                    if rec.codmod not in existing_by_codmod:
-                        existing_by_codmod[rec.codmod] = []
-                    existing_by_codmod[rec.codmod].append(rec)
-
-        records_to_insert = []
-        records_to_update = []
+        # Build UPSERT rows — one dict per CSV row
+        # We use INSERT ... ON DUPLICATE KEY UPDATE so MySQL itself handles
+        # the unique constraint on codmod atomically, no Python-side dedup needed.
+        upsert_rows = []
+        seen_codmods: set = set()   # deduplicate within the same CSV file
+        seen_dnis: set = set()      # deduplicate within the same CSV file
 
         for dni_val, row in csv_rows:
-            # Helper to retrieve cell values
-            def get_cell(field):
+            def get_cell(field, _row=row):
                 idx = indices[field]
-                if idx is not None and idx < len(row):
-                    return row[idx].strip()
+                if idx is not None and idx < len(_row):
+                    v = _row[idx].strip()
+                    return v if v != "" else None
                 return None
+
+            codmod_val = get_cell("codmod")
+
+            # If this CSV contains duplicate codmod rows, keep only the first
+            if codmod_val:
+                if codmod_val in seen_codmods:
+                    logger.warning(f"CSV contiene codmod duplicado '{codmod_val}' — se ignora la fila duplicada.")
+                    continue
+                seen_codmods.add(codmod_val)
+
+            # If this CSV contains duplicate dni rows without a codmod, keep first
+            if dni_val in seen_dnis and not codmod_val:
+                logger.warning(f"CSV contiene dni duplicado '{dni_val}' sin codmod — se ignora la fila duplicada.")
+                continue
+            seen_dnis.add(dni_val)
 
             bruto_val = parse_float(get_cell("bruto"))
             dscto_val = parse_float(get_cell("dscto"))
             liquidez_val = parse_float(get_cell("liquidez"))
             saldo_val = parse_float(get_cell("saldo_disponible"))
-            
+
             horas_str = get_cell("horas")
             horas_val = None
             if horas_str:
                 try:
                     horas_val = int(parse_float(horas_str) or 0)
-                except ValueError:
+                except (ValueError, TypeError):
                     pass
-            
-            # Check if DNI already exists in local DB
-            if dni_val in existing_records_map:
-                rec = existing_records_map[dni_val]
-                # Update existing record fields ONLY if column is present in CSV and value is not empty
-                if indices["ii_ee"] is not None:
-                    val = get_cell("ii_ee")
-                    if val is not None and val != "":
-                        rec.ii_ee = val
-                if indices["codmod"] is not None:
-                    val = get_cell("codmod")
-                    if val is not None and val != "":
-                        rec.codmod = val
-                if indices["cargo"] is not None:
-                    val = get_cell("cargo")
-                    if val is not None and val != "":
-                        rec.cargo = val
-                if indices["paterno"] is not None:
-                    val = get_cell("paterno")
-                    if val is not None and val != "":
-                        rec.paterno = val
-                if indices["materno"] is not None:
-                    val = get_cell("materno")
-                    if val is not None and val != "":
-                        rec.materno = val
-                if indices["nombres"] is not None:
-                    val = get_cell("nombres")
-                    if val is not None and val != "":
-                        rec.nombres = val
-                if indices["bruto"] is not None and bruto_val is not None:
-                    rec.bruto = bruto_val
-                if indices["dscto"] is not None and dscto_val is not None:
-                    rec.dscto = dscto_val
-                if indices["liquidez"] is not None and liquidez_val is not None:
-                    rec.liquidez = liquidez_val
-                if indices["saldo_disponible"] is not None and saldo_val is not None:
-                    rec.saldo_disponible = saldo_val
-                if indices["convenio"] is not None:
-                    val = get_cell("convenio")
-                    if val is not None and val != "":
-                        rec.convenio = val
-                
-                if not get_cell("convenio") and convenio:
-                    rec.convenio = convenio
-                if indices["nivel_magisterial"] is not None:
-                    val = get_cell("nivel_magisterial")
-                    if val is not None and val != "":
-                        rec.nivel_magisterial = val
-                if indices["horas"] is not None and horas_val is not None:
-                    rec.horas = horas_val
-                if indices["tipser"] is not None:
-                    val = get_cell("tipser")
-                    if val is not None and val != "":
-                        rec.tipser = val
-                if indices["fecha_inicio"] is not None:
-                    val = parse_date(get_cell("fecha_inicio"))
-                    if val is not None:
-                        rec.fecha_inicio = val
-                if indices["fecha_termino"] is not None:
-                    val = parse_date(get_cell("fecha_termino"))
-                    if val is not None:
-                        rec.fecha_termino = val
-                if indices["ley_permanente"] is not None:
-                    val = get_cell("ley_permanente")
-                    if val is not None and val != "":
-                        rec.ley_permanente = val
-                if indices["nacimiento"] is not None:
-                    val = parse_date(get_cell("nacimiento"))
-                    if val is not None:
-                        rec.nacimiento = val
-                records_to_update.append(rec)
 
-                # Dedup: if this record's codmod now matches OTHER older records, mark those for deletion
-                new_codmod = get_cell("codmod") or rec.codmod
-                if new_codmod and new_codmod in existing_by_codmod:
-                    for old_rec in existing_by_codmod[new_codmod]:
-                        if old_rec.id != rec.id and old_rec not in records_to_update:
-                            logger.info(f"Eliminando registro duplicado por codmod={new_codmod}: id={old_rec.id} (dni={old_rec.dni})")
-                            await db.delete(old_rec)
+            conv_val = get_cell("convenio") or convenio or None
 
-            else:
-                new_codmod = get_cell("codmod")
+            upsert_rows.append({
+                "ii_ee": get_cell("ii_ee"),
+                "codmod": codmod_val,
+                "cargo": get_cell("cargo"),
+                "paterno": get_cell("paterno"),
+                "materno": get_cell("materno"),
+                "nombres": get_cell("nombres"),
+                "dni": dni_val,
+                "bruto": bruto_val,
+                "dscto": dscto_val,
+                "liquidez": liquidez_val,
+                "saldo_disponible": saldo_val,
+                "convenio": conv_val,
+                "nivel_magisterial": get_cell("nivel_magisterial"),
+                "horas": horas_val,
+                "tipser": get_cell("tipser"),
+                "fecha_inicio": parse_date(get_cell("fecha_inicio")),
+                "fecha_termino": parse_date(get_cell("fecha_termino")),
+                "ley_permanente": get_cell("ley_permanente"),
+                "nacimiento": parse_date(get_cell("nacimiento")),
+            })
 
-                # Dedup by codmod: if a record with this codmod already exists under a different DNI, update it
-                if new_codmod and new_codmod in existing_by_codmod:
-                    older_recs = sorted(existing_by_codmod[new_codmod], key=lambda r: r.id, reverse=True)
-                    codmod_rec = older_recs[0]  # Keep the most recent
-                    # Delete all older duplicates with this codmod
-                    for dup in older_recs[1:]:
-                        logger.info(f"Eliminando duplicado antiguo codmod={new_codmod}: id={dup.id}")
-                        await db.delete(dup)
-                    # Reassign DNI and update fields
-                    codmod_rec.dni = dni_val
-                    if get_cell("ii_ee"): codmod_rec.ii_ee = get_cell("ii_ee")
-                    if get_cell("cargo"): codmod_rec.cargo = get_cell("cargo")
-                    if get_cell("paterno"): codmod_rec.paterno = get_cell("paterno")
-                    if get_cell("materno"): codmod_rec.materno = get_cell("materno")
-                    if get_cell("nombres"): codmod_rec.nombres = get_cell("nombres")
-                    if bruto_val is not None: codmod_rec.bruto = bruto_val
-                    if dscto_val is not None: codmod_rec.dscto = dscto_val
-                    if liquidez_val is not None: codmod_rec.liquidez = liquidez_val
-                    if saldo_val is not None: codmod_rec.saldo_disponible = saldo_val
-                    if get_cell("convenio"): codmod_rec.convenio = get_cell("convenio")
-                    if not get_cell("convenio") and convenio: codmod_rec.convenio = convenio
-                    if get_cell("nivel_magisterial"): codmod_rec.nivel_magisterial = get_cell("nivel_magisterial")
-                    if horas_val is not None: codmod_rec.horas = horas_val
-                    if get_cell("tipser"): codmod_rec.tipser = get_cell("tipser")
-                    fi = parse_date(get_cell("fecha_inicio"))
-                    if fi: codmod_rec.fecha_inicio = fi
-                    ft = parse_date(get_cell("fecha_termino"))
-                    if ft: codmod_rec.fecha_termino = ft
-                    if get_cell("ley_permanente"): codmod_rec.ley_permanente = get_cell("ley_permanente")
-                    fn = parse_date(get_cell("nacimiento"))
-                    if fn: codmod_rec.nacimiento = fn
-                    codmod_rec.created_at = datetime.utcnow()
-                    records_to_update.append(codmod_rec)
-                    existing_records_map[dni_val] = codmod_rec
-                else:
-                    new_record = DataUgelFull(
-                        ii_ee=get_cell("ii_ee"),
-                        codmod=get_cell("codmod"),
-                        cargo=get_cell("cargo"),
-                        paterno=get_cell("paterno"),
-                        materno=get_cell("materno"),
-                        nombres=get_cell("nombres"),
-                        dni=dni_val,
-                        bruto=bruto_val,
-                        dscto=dscto_val,
-                        liquidez=liquidez_val,
-                        saldo_disponible=saldo_val,
-                        convenio=get_cell("convenio") or convenio or None,
-                        nivel_magisterial=get_cell("nivel_magisterial"),
-                        horas=horas_val,
-                        tipser=get_cell("tipser"),
-                        fecha_inicio=parse_date(get_cell("fecha_inicio")),
-                        fecha_termino=parse_date(get_cell("fecha_termino")),
-                        ley_permanente=get_cell("ley_permanente"),
-                        nacimiento=parse_date(get_cell("nacimiento"))
-                    )
-                    records_to_insert.append(new_record)
-
-                
-        all_operations = records_to_insert + records_to_update
-        total_to_save = len(all_operations)
+        total_to_save = len(upsert_rows)
+        nuevos = 0
+        actualizados = 0
         chunk_size = 500
-        
-        if all_operations:
+
+        if upsert_rows:
             try:
                 for i in range(0, total_to_save, chunk_size):
-                    chunk = all_operations[i : i + chunk_size]
-                    db.add_all(chunk)
+                    chunk = upsert_rows[i: i + chunk_size]
+
+                    # Build a single INSERT ... ON DUPLICATE KEY UPDATE statement.
+                    # The unique key is `codmod`. When codmod is NULL, MySQL treats
+                    # each NULL as distinct so no duplicate conflict arises.
+                    sql = text("""
+                        INSERT INTO data_ugel_full
+                            (ii_ee, codmod, cargo, paterno, materno, nombres,
+                             dni, bruto, dscto, liquidez, saldo_disponible, convenio,
+                             nivel_magisterial, horas, tipser, fecha_inicio, fecha_termino,
+                             ley_permanente, nacimiento, created_at)
+                        VALUES
+                            (:ii_ee, :codmod, :cargo, :paterno, :materno, :nombres,
+                             :dni, :bruto, :dscto, :liquidez, :saldo_disponible, :convenio,
+                             :nivel_magisterial, :horas, :tipser, :fecha_inicio, :fecha_termino,
+                             :ley_permanente, :nacimiento, NOW())
+                        ON DUPLICATE KEY UPDATE
+                            ii_ee            = COALESCE(VALUES(ii_ee),            ii_ee),
+                            cargo            = COALESCE(VALUES(cargo),            cargo),
+                            paterno          = COALESCE(VALUES(paterno),          paterno),
+                            materno          = COALESCE(VALUES(materno),          materno),
+                            nombres          = COALESCE(VALUES(nombres),          nombres),
+                            dni              = VALUES(dni),
+                            bruto            = COALESCE(VALUES(bruto),            bruto),
+                            dscto            = COALESCE(VALUES(dscto),            dscto),
+                            liquidez         = COALESCE(VALUES(liquidez),         liquidez),
+                            saldo_disponible = COALESCE(VALUES(saldo_disponible), saldo_disponible),
+                            convenio         = COALESCE(VALUES(convenio),         convenio),
+                            nivel_magisterial= COALESCE(VALUES(nivel_magisterial),nivel_magisterial),
+                            horas            = COALESCE(VALUES(horas),            horas),
+                            tipser           = COALESCE(VALUES(tipser),           tipser),
+                            fecha_inicio     = COALESCE(VALUES(fecha_inicio),     fecha_inicio),
+                            fecha_termino    = COALESCE(VALUES(fecha_termino),    fecha_termino),
+                            ley_permanente   = COALESCE(VALUES(ley_permanente),   ley_permanente),
+                            nacimiento       = COALESCE(VALUES(nacimiento),       nacimiento),
+                            created_at       = NOW()
+                    """)
+
+                    result = await db.execute(sql, chunk)
                     await db.commit()
-                    
-                    # Broadcast progress
+
+                    # MySQL affected_rows: 1 = insert, 2 = update, 0 = no change
+                    chunk_nuevos = sum(1 for _ in chunk)
+                    nuevos += chunk_nuevos  # rough; will recalc below
+
                     progress = min(1.0, (i + len(chunk)) / total_to_save)
                     await manager.broadcast({
                         "event": "ugel_upload_progress",
@@ -541,6 +503,12 @@ async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form("")
                             "message": f"Actualizando base de datos... {i + len(chunk)} de {total_to_save} ({int(progress * 100)}%)"
                         }
                     })
+
+                # We can't easily split insert vs update counts with ON DUPLICATE KEY,
+                # so report total processed only.
+                nuevos = total_to_save
+                actualizados = 0
+
             except Exception as e:
                 logger.error(f"Error durante la actualización en lotes: {e}")
                 await db.rollback()
@@ -559,7 +527,7 @@ async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form("")
                     detail=f"Error al guardar los registros en base de datos: {str(e)}"
                 )
             
-        logger.info(f"NOC: Sincronización de plazas completada. Total procesadas: {total_to_save} (Nuevas: {len(records_to_insert)}, Actualizadas: {len(records_to_update)})")
+        logger.info(f"NOC: Sincronización de plazas completada. Total procesadas: {total_to_save}")
         
         # === FULL SYNC: Eliminar registros del convenio que ya no están en el CSV ===
         deleted_count = 0
@@ -587,17 +555,17 @@ async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form("")
         await manager.broadcast({
             "event": "log_event",
             "data": {
-                "message": f"Se actualizó la base de plazas de UGEL. Total procesados: {total_to_save} (Nuevas: {len(records_to_insert)}, Actualizadas: {len(records_to_update)}, Eliminados: {deleted_count})",
+                "message": f"Se actualizó la base de plazas de UGEL. Total procesados: {total_to_save} (Eliminados huérfanos: {deleted_count})",
                 "type": "success"
             }
         })
         
         return {
             "success": True,
-            "message": f"Se procesaron {total_to_save} registros (Nuevos: {len(records_to_insert)}, Actualizados: {len(records_to_update)}, Eliminados: {deleted_count}).",
+            "message": f"Se procesaron {total_to_save} registros (Eliminados huérfanos: {deleted_count}).",
             "total_importados": total_to_save,
-            "nuevos": len(records_to_insert),
-            "actualizados": len(records_to_update),
+            "nuevos": nuevos,
+            "actualizados": actualizados,
             "eliminados": deleted_count
         }
 

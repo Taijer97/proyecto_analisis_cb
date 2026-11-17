@@ -5,6 +5,8 @@ from sqlalchemy.orm import selectinload
 from typing import List
 
 from app.database import get_db
+from app.models import Usuario
+from app.security import get_current_user, role_of, STAFF_ROLES
 from app.models import Credito, Cliente
 from app.schemas import CreditoResponse
 from app.services.credit_sync import fetch_and_sync_credits_by_dni
@@ -18,8 +20,21 @@ logger = logging.getLogger("app.credits")
 
 router = APIRouter(prefix="/credits", tags=["Créditos"])
 
+
+def ensure_can_access_dni(user: Usuario, dni: str) -> None:
+    """El personal puede consultar cualquier DNI; un socio solo el suyo."""
+    if role_of(user) in STAFF_ROLES:
+        return
+    if user.dni and user.dni == dni.strip():
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Solo puedes consultar tus propios créditos",
+    )
+
 @router.get("/{dni}", response_model=List[CreditoResponse])
-async def get_credits_by_dni(dni: str, db: AsyncSession = Depends(get_db)):
+async def get_credits_by_dni(dni: str, db: AsyncSession = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    ensure_can_access_dni(current_user, dni)
     # 1. Sync credits from Cooperativa CB API and write to local MySQL
     await fetch_and_sync_credits_by_dni(dni, db)
     
@@ -74,11 +89,12 @@ async def get_credits_by_dni(dni: str, db: AsyncSession = Depends(get_db)):
     return credits
 
 @router.get("/{dni}/detalle")
-async def get_credit_detail_by_dni(dni: str):
+async def get_credit_detail_by_dni(dni: str, current_user: Usuario = Depends(get_current_user)):
     """
     Fetch full contract details, items, movements, and financial summary from Cooperativa CB API
     https://gnsis-api.jamuywasi.com/api/credito/{dni}/detalle
     """
+    ensure_can_access_dni(current_user, dni)
     import httpx
     url = f"https://gnsis-api.jamuywasi.com/api/credito/{dni}/detalle"
     headers = {

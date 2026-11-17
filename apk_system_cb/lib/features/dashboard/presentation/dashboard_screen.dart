@@ -445,39 +445,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                             hintText: 'Buscar por DNI del cliente...',
                             hintStyle: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 13),
                             prefixIcon: Icon(Icons.search, color: const Color(0xFF1691D5), size: 18),
+                            suffixIcon: (_dniSearchController.text.isNotEmpty || _searchResults != null || _creditData != null)
+                                ? IconButton(
+                                    icon: const Icon(Icons.close_rounded, size: 18, color: Colors.grey),
+                                    tooltip: 'Limpiar datos y comenzar de cero',
+                                    onPressed: _resetSearchAndState,
+                                  )
+                                : null,
                             contentPadding: EdgeInsets.symmetric(vertical: 8),
                           ),
+                          onChanged: (_) => setState(() {}),
                         ),
                       ),
-                      if (_isOnline) ...[
-                        SizedBox(width: 8),
-                        IconButton(
-                          tooltip: 'Escanear QR Boleta Minedu',
-                          style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xFF1691D5).withValues(alpha: 0.15),
-                            foregroundColor: const Color(0xFF1691D5),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            padding: const EdgeInsets.all(12),
-                          ),
-                          icon: Icon(Icons.qr_code_scanner_rounded, size: 20),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const BoletaQrScannerScreen()),
-                            ).then((scanned) async {
-                              if (scanned == true && mounted) {
-                                final boleta = ref.read(boletaQrProvider);
-                                if (boleta != null) {
-                                  if (boleta.dni.isNotEmpty) {
-                                    _dniSearchController.text = boleta.dni;
-                                    await _queryDniOnline();
-                                  }
-                                }
-                              }
-                            });
-                          },
-                        ),
-                      ],
                       SizedBox(width: 6),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
@@ -495,6 +474,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
                               )
                             : Icon(Icons.send_rounded, size: 18),
                       ),
+                      if (_searchResults != null || _creditData != null || _dniSearchController.text.isNotEmpty) ...[
+                        SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Limpiar todo y comenzar de cero',
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.redAccent.withValues(alpha: 0.15),
+                            foregroundColor: Colors.redAccent,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            padding: const EdgeInsets.all(12),
+                          ),
+                          icon: Icon(Icons.cleaning_services_rounded, size: 20),
+                          onPressed: _resetSearchAndState,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -568,43 +561,72 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
           ),
         ),
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentTab >= 4 ? 3 : _currentTab,
-        onTap: (index) {
-          setState(() {
-            _currentTab = index;
-            _tabKey++;
-          });
-        },
-        backgroundColor: Theme.of(context).cardColor,
-        selectedItemColor: const Color(0xFF1691D5),
-        unselectedItemColor: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)),
-        selectedLabelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-        unselectedLabelStyle: TextStyle(fontSize: 11),
-        type: BottomNavigationBarType.fixed,
-        elevation: 0,
-        items: [
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home_rounded),
-            label: 'Inicio',
+      floatingActionButton: FloatingActionButton(
+        onPressed: _openQrScanner,
+        elevation: 6,
+        shape: const CircleBorder(),
+        backgroundColor: Colors.transparent,
+        child: Container(
+          width: 56,
+          height: 56,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: [Color(0xFF1691D5), Color(0xFF0D6EFD)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x551691D5),
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.visibility_outlined),
-            activeIcon: Icon(Icons.visibility_rounded),
-            label: 'Ver',
+          child: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 28),
+        ),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      bottomNavigationBar: BottomAppBar(
+        shape: const CircularNotchedRectangle(),
+        notchMargin: 6.0,
+        clipBehavior: Clip.antiAlias,
+        elevation: 8,
+        color: Theme.of(context).cardColor,
+        child: SizedBox(
+          height: 54,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildBottomNavItem(
+                index: 0,
+                icon: Icons.home_outlined,
+                activeIcon: Icons.home_rounded,
+                label: 'Inicio',
+              ),
+              _buildBottomNavItem(
+                index: 1,
+                icon: Icons.visibility_outlined,
+                activeIcon: Icons.visibility_rounded,
+                label: 'Ver',
+              ),
+              const SizedBox(width: 44),
+              _buildBottomNavItem(
+                index: 2,
+                icon: Icons.analytics_outlined,
+                activeIcon: Icons.analytics_rounded,
+                label: 'Análisis',
+              ),
+              _buildBottomNavItem(
+                index: 3,
+                icon: Icons.settings_outlined,
+                activeIcon: Icons.settings_rounded,
+                label: 'Ajustes',
+              ),
+            ],
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.analytics_outlined),
-            activeIcon: Icon(Icons.analytics_rounded),
-            label: 'Análisis',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.settings_outlined),
-            activeIcon: Icon(Icons.settings_rounded),
-            label: 'Ajustes',
-          ),
-        ],
+        ),
       ),
     );
     }
@@ -614,6 +636,51 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
       onPointerDown: (_) => _resetInactivityTimer(),
       onPointerMove: (_) => _resetInactivityTimer(),
       child: dashboardChild,
+    );
+  }
+
+  Widget _buildBottomNavItem({
+    required int index,
+    required IconData icon,
+    required IconData activeIcon,
+    required String label,
+  }) {
+    final bool isSelected = _currentTab == index;
+    final color = isSelected
+        ? const Color(0xFF1691D5)
+        : (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B));
+
+    return InkWell(
+      onTap: () {
+        setState(() {
+          _currentTab = index;
+          _tabKey++;
+        });
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isSelected ? activeIcon : icon,
+              color: color,
+              size: 20,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

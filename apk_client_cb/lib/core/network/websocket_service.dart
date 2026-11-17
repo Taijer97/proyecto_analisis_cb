@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:flutter/foundation.dart';
+import '../storage/secure_storage_service.dart';
 
 /// Evento recibido por el WebSocket
 class WsEvent {
@@ -55,8 +56,13 @@ class WebSocketService {
   /// Conecta al WebSocket del backend.
   /// [baseUrl] debe ser la URL base HTTP (e.g. https://xxxx.ngrok-free.app/api/v1)
   /// Se convierte automáticamente a wss://
-  void connect(String baseUrl, {String? dni}) {
+  Future<void> connect(String baseUrl, {String? dni}) async {
     _subscribedDni = dni;
+    // El backend identifica al socio por el JWT, no por el DNI enviado en la URL.
+    final token = await SecureStorageService().getToken();
+    final tokenParam = (token != null && token.isNotEmpty)
+        ? '&token=${Uri.encodeQueryComponent(token)}'
+        : '';
     _reconnectAttempts = 0; // Resetear intentos al conectar intencionalmente
 
     // Convertir HTTP → WS
@@ -68,7 +74,7 @@ class WebSocketService {
     if (wsBase.endsWith('/api/v1')) {
       wsBase = wsBase.substring(0, wsBase.length - 7);
     }
-    _wsUrl = '$wsBase/api/v1/ws?client_type=flutter_client&user_id=${dni ?? 'unknown'}';
+    _wsUrl = '$wsBase/api/v1/ws?client_type=flutter_client&user_id=${dni ?? 'unknown'}$tokenParam';
 
     _doConnect();
   }

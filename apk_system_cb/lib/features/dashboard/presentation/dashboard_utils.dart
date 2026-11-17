@@ -77,9 +77,11 @@ extension DashboardUtils on _DashboardScreenState {
     final Map<double, int> frequencyMap = {};
     for (var c in cuotas) {
       if (c is Map) {
-        final double monto = _toDouble(c['monto']);
-        if (monto > 0) {
-          frequencyMap[monto] = (frequencyMap[monto] ?? 0) + 1;
+        final double montoBase = _toDouble(c['monto'] ?? c['monto_cuota'] ?? c['cuota']);
+        final double montoPagado = _toDouble(c['monto_pagado'] ?? c['monto_cobrado']);
+        final double val = (montoPagado == 0) ? montoBase : montoPagado;
+        if (val > 0) {
+          frequencyMap[val] = (frequencyMap[val] ?? 0) + 1;
         }
       }
     }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Plus, Trash2, CheckCircle2, XCircle, FileArchive } from 'lucide-react';
+import { getToken } from '../../services/auth';
 
 interface AppVersion {
   id: number;
@@ -85,6 +86,8 @@ const VersionsManagement: React.FC = () => {
     // Using XMLHttpRequest to monitor upload progress
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_BASE_URL}/app/version`);
+    const token = getToken();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {

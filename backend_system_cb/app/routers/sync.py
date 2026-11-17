@@ -7,6 +7,7 @@ import json
 import logging
 
 from app.database import get_db
+from app.security import require_roles, PANEL_ROLES, STAFF_ROLES
 from app.models import Pago, Visita, Cobranza, GpsLog, Credito, Cliente, SystemLog, SyncQueue, CronogramaPago, Usuario, Sede, DataUgelFull
 from app.schemas import SyncUploadRequest
 from app.services.websocket import manager
@@ -16,7 +17,7 @@ from app.services.convenio_sync import run_convenio_sync, run_general_sync, acti
 router = APIRouter(prefix="/sync", tags=["Motor de Sincronización"])
 logger = logging.getLogger("app.sync")
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(require_roles(*STAFF_ROLES))])
 async def upload_sync_queue(payload: SyncUploadRequest, db: AsyncSession = Depends(get_db)):
     elementos = payload.elementos
     dispositivo = payload.dispositivo
@@ -238,7 +239,7 @@ async def upload_sync_queue(payload: SyncUploadRequest, db: AsyncSession = Depen
         "success_count": sync_success_count
     }
 
-@router.get("/query/{dni}")
+@router.get("/query/{dni}", dependencies=[Depends(require_roles(*STAFF_ROLES))])
 async def query_and_sync_dni(dni: str, db: AsyncSession = Depends(get_db)):
     """
     Triggers online sync for a specific DNI against Cooperativa CB API
@@ -415,7 +416,7 @@ async def query_and_sync_dni(dni: str, db: AsyncSession = Depends(get_db)):
         "ugel_data": ugel_data
     }
 
-@router.get("/delta")
+@router.get("/delta", dependencies=[Depends(require_roles(*STAFF_ROLES))])
 async def get_incremental_delta(since: str, db: AsyncSession = Depends(get_db)):
     """
     Returns changed records (created or modified) since a timestamp
@@ -490,7 +491,7 @@ async def get_incremental_delta(since: str, db: AsyncSession = Depends(get_db)):
     }
 
 
-@router.get("/metrics")
+@router.get("/metrics", dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def get_system_metrics(db: AsyncSession = Depends(get_db)):
     result_c = await db.execute(select(func.count(Cliente.id)))
     clientes_count = result_c.scalar() or 0
@@ -561,7 +562,7 @@ async def get_system_metrics(db: AsyncSession = Depends(get_db)):
     }
 
 
-@router.post("/jamuywasi/general")
+@router.post("/jamuywasi/general", dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def trigger_jamuywasi_general_sync(background_tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     """
     Inicia la sincronización en segundo plano de todos los convenios/sedes.
@@ -580,7 +581,7 @@ async def trigger_jamuywasi_general_sync(background_tasks: BackgroundTasks, db: 
     return {"status": "ok", "message": f"Sincronización general iniciada para {len(convenios)} convenios en segundo plano."}
 
 
-@router.post("/jamuywasi/convenio/{convenio}")
+@router.post("/jamuywasi/convenio/{convenio}", dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def trigger_jamuywasi_convenio_sync(convenio: str, background_tasks: BackgroundTasks):
     """
     Inicia la sincronización en segundo plano de un convenio específico.
@@ -589,7 +590,7 @@ async def trigger_jamuywasi_convenio_sync(convenio: str, background_tasks: Backg
     return {"status": "ok", "message": f"Sincronización para convenio '{convenio}' iniciada en segundo plano."}
 
 
-@router.get("/jamuywasi/status")
+@router.get("/jamuywasi/status", dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def get_jamuywasi_sync_status():
     """
     Retorna el estado de progreso de los trabajos activos de sincronización de Jamuywasi.

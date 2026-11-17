@@ -12,6 +12,10 @@ from app.database import get_db
 from app.models import Usuario, Role, Sede, Cliente, Telefono
 from app.schemas import LoginRequest, TokenResponse, UsuarioCreate, UsuarioResponse, ClientRegisterRequest, VerifyDniRequest
 from app.config import settings
+from app.security import (
+    get_current_user, require_roles, role_of,
+    PANEL_ROLES, ROLE_ADMIN, ROLE_ASESOR, ROLE_CLIENTE,
+)
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
@@ -116,27 +120,17 @@ async def register(payload: UsuarioCreate, db: AsyncSession = Depends(get_db)):
             detail="El nombre de usuario o DNI ya está registrado"
         )
     
-    # Determine role_id: default to "asesor" if not specified
-    role_id = payload.role_id
-    if not role_id:
-        result_role = await db.execute(select(Role).filter(Role.nombre == "asesor"))
-        default_role = result_role.scalars().first()
-        if default_role:
-            role_id = default_role.id
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="El rol de asesor por defecto no existe en la base de datos"
-            )
-    else:
-        # Check if role exists
-        result_role = await db.execute(select(Role).filter(Role.id == role_id))
-        if not result_role.scalars().first():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="El rol especificado no existe"
-            )
-        
+    # El auto-registro público SIEMPRE crea asesores: se ignora cualquier role_id enviado
+    # para que nadie pueda registrarse como admin/supervisor desde fuera.
+    result_role = await db.execute(select(Role).filter(Role.nombre == ROLE_ASESOR))
+    default_role = result_role.scalars().first()
+    if not default_role:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El rol de asesor por defecto no existe en la base de datos"
+        )
+    role_id = default_role.id
+
     # Determine sede_id: default to first available sede if not provided
     sede_id = payload.sede_id
     if not sede_id:
@@ -168,7 +162,12 @@ async def register(payload: UsuarioCreate, db: AsyncSession = Depends(get_db)):
     )
     return result_user.scalars().first()
 
-@router.get("/users", response_model=List[UsuarioResponse])
+@router.get("/me", response_model=UsuarioResponse)
+async def read_me(current_user: Usuario = Depends(get_current_user)):
+    """Perfil del usuario autenticado (lo usa la app de asesores para refrescar su sede)."""
+    return current_user
+
+@router.get("/users", response_model=List[UsuarioResponse], dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def list_users(db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Usuario)
@@ -177,7 +176,7 @@ async def list_users(db: AsyncSession = Depends(get_db)):
     )
     return result.scalars().all()
 
-@router.delete("/users/{user_id}/device", status_code=status.HTTP_200_OK)
+@router.delete("/users/{user_id}/device", status_code=status.HTTP_200_OK, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def unbind_user_device(user_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Usuario).filter(Usuario.id == user_id))
     user = result.scalars().first()
@@ -197,6 +196,13 @@ async def unbind_user_device(user_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.post("/client-register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def client_register(payload: ClientRegisterRequest, db: AsyncSession = Depends(get_db)):
+    # El registro de socios exige el identificador del equipo: es lo que liga la cuenta a un celular.
+    if not payload.dispositivo_id or not payload.dispositivo_id.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se pudo identificar el equipo celular. Actualiza la aplicación e intenta nuevamente."
+        )
+
     # Check if this physical device ID is ALREADY claimed by another DNI
     if payload.dispositivo_id:
         result_device_claim = await db.execute(
@@ -206,7 +212,7 @@ async def client_register(payload: ClientRegisterRequest, db: AsyncSession = Dep
         if existing_device_owner:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Este celular ya se encuentra vinculado a la cuenta de otro cliente (DNI " + existing_device_owner.dni + "). Cada socio debe registrarse desde su propio teléfono."
+                detail="Este celular ya se encuentra vinculado a la cuenta de otro cliente. Cada socio debe registrarse desde su propio teléfono."
             )
 
     # 1. Check if user with this DNI already exists
@@ -214,8 +220,22 @@ async def client_register(payload: ClientRegisterRequest, db: AsyncSession = Dep
     existing_user = result_existing.scalars().first()
 
     if existing_user:
+        # Este endpoint solo gestiona cuentas de socios: nunca debe permitir
+        # cambiar la contraseña de un asesor/supervisor/admin a partir de su DNI.
+        result_existing_role = await db.execute(select(Role).filter(Role.id == existing_user.role_id))
+        existing_role = result_existing_role.scalars().first()
+        if not existing_role or existing_role.nombre != ROLE_CLIENTE:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Este DNI pertenece a una cuenta del personal. Ingresa desde la aplicación de asesores."
+            )
+        if not existing_user.activo:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tu cuenta está inactiva. Acércate a una sede."
+            )
         # Check single mobile device binding
-        if payload.dispositivo_id and existing_user.dispositivo_id and existing_user.dispositivo_id != payload.dispositivo_id:
+        if existing_user.dispositivo_id and existing_user.dispositivo_id != payload.dispositivo_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Este DNI ya está registrado en otro celular. Si cambiaste o perdiste tu equipo, acércate a una sede para habilitar tu nuevo teléfono."
@@ -280,7 +300,7 @@ async def client_register(payload: ClientRegisterRequest, db: AsyncSession = Dep
         "user_id": user_to_login.id
     }
 
-@router.put("/users/{user_id}/unbind-device", status_code=status.HTTP_200_OK)
+@router.put("/users/{user_id}/unbind-device", status_code=status.HTTP_200_OK, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def unbind_device_put(user_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Usuario).filter(Usuario.id == user_id))
     user = result.scalars().first()

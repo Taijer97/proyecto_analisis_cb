@@ -1,4 +1,5 @@
 import { useSyncStore } from '../store/useSyncStore';
+import { getToken } from './auth';
 
 class NocWebSocketService {
   private ws: WebSocket | null = null;
@@ -18,7 +19,10 @@ class NocWebSocketService {
     }
 
     try {
-      this.ws = new WebSocket(this.url);
+      const token = getToken();
+      if (!token) return;
+      const sep = this.url.includes('?') ? '&' : '?';
+      this.ws = new WebSocket(`${this.url}${sep}client_type=react&token=${encodeURIComponent(token)}`);
 
       this.ws.onopen = () => {
         console.log('NOC: Conexión WebSocket establecida.');

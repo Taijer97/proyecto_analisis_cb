@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import '../domain/boleta_qr_models.dart';
 
 class BoletaQrService {
-  static const String endpoint = 'http://read-boletas.jamuywasi.com/api/boleta/auto';
+  static const String endpoint = 'https://read-boletas.jamuywasi.com/api/boleta/auto';
   static const String bearerToken =
       'opq_2heEljZMlu2JZvAek2EXxXNVMRIxxbRzsaNlCec9lcg';
 

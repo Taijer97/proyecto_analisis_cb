@@ -635,7 +635,7 @@ extension DashboardSharedWidgets on _DashboardScreenState {
             Icon(Icons.check_circle_outline_rounded, color: Colors.greenAccent, size: 20),
             SizedBox(width: 10),
             Text(
-              'Sin préstamos pendientes en Cooperativa CB.',
+              'Sin préstamos pendientes.',
               style: TextStyle(color: Colors.greenAccent, fontSize: 12, fontWeight: FontWeight.bold),
             ),
           ],
@@ -651,7 +651,7 @@ extension DashboardSharedWidgets on _DashboardScreenState {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'PRÉSTAMOS PENDIENTES (COOPERATIVA CB):',
+              'PRÉSTAMOS PENDIENTES:',
               style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
             ),
             Container(

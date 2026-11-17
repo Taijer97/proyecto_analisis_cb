@@ -1,8 +1,10 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from app.services.websocket import manager
+from typing import Optional
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+from app.services.websocket import manager, DASHBOARD_TYPES, MOBILE_TYPES
 from app.database import SessionLocal
 from app.routers.sync import get_system_metrics
 from app.models import Usuario
+from app.security import get_user_from_token, role_of, PANEL_ROLES, STAFF_ROLES, ROLE_CLIENTE
 from sqlalchemy.future import select
 import json
 import logging
@@ -12,9 +14,51 @@ router = APIRouter(prefix="/ws", tags=["WebSocket Gateway"])
 logger = logging.getLogger("app.websocket_router")
 
 @router.websocket("")
-async def websocket_endpoint(websocket: WebSocket, client_type: str = "unknown", user_id: str = "unknown"):
+async def websocket_endpoint(
+    websocket: WebSocket,
+    client_type: str = "unknown",
+    user_id: str = "unknown",
+    token: Optional[str] = None,
+):
+    # ── Autenticación del socket ────────────────────────────────────────────
+    # El navegador no permite cabeceras en WebSocket, por eso el JWT llega como ?token=
+    if client_type not in DASHBOARD_TYPES + MOBILE_TYPES:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    user: Optional[Usuario] = None
+    role = ""
+    if token:
+        async with SessionLocal() as db:
+            user = await get_user_from_token(token, db)
+        if user is None:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+        role = role_of(user)
+
+    if client_type in DASHBOARD_TYPES and role not in PANEL_ROLES:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    if user is not None and client_type == "flutter" and role not in STAFF_ROLES:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    if user is not None and client_type == "flutter_client" and role != ROLE_CLIENTE and role not in STAFF_ROLES:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    # La identidad sale del token, nunca del parámetro user_id enviado por el cliente.
+    # Apps móviles antiguas sin token se conectan como anónimas: solo reciben avisos push generales.
+    if user is None:
+        user_id = "unknown"
+    elif client_type == "flutter":
+        user_id = str(user.id)
+    elif client_type == "flutter_client":
+        user_id = user.dni or user.username
+    else:
+        user_id = "unknown"
+
     # Accept and register connection
-    await manager.connect(websocket, client_type, user_id)
+    await manager.connect(websocket, client_type, user_id, role)
     
     async def handle_disconnect():
         manager.disconnect(websocket)
@@ -93,6 +137,10 @@ async def websocket_endpoint(websocket: WebSocket, client_type: str = "unknown",
                 elif event == "subscribe_credits":
                     # El cliente envía su DNI para recibir push de actualizaciones
                     dni = event_data.get("dni") if isinstance(event_data, dict) else str(event_data)
+                    # Solo se permite suscribirse al DNI propio (el que vino en el token)
+                    if dni and str(dni) != user_id:
+                        logger.warning(f"WebSocket: suscripción rechazada a DNI ajeno desde {client_type}/{user_id}")
+                        continue
                     if dni and websocket in manager.active_connections:
                         manager.active_connections[websocket]["user_id"] = dni
                         logger.info(f"WebSocket: Cliente móvil suscrito a push de créditos para DNI {dni}")
@@ -111,6 +159,9 @@ async def websocket_endpoint(websocket: WebSocket, client_type: str = "unknown",
                 
                 # Admin or supervisor sending notifications to advisors from React
                 elif event == "send_notification":
+                    if role not in PANEL_ROLES:
+                        logger.warning(f"WebSocket: send_notification rechazado para {client_type}/{user_id} (rol '{role}')")
+                        continue
                     title = event_data.get("titulo", "Notificación")
                     message = event_data.get("mensaje", "")
                     region = event_data.get("region") # specific region or None

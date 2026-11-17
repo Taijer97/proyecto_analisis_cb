@@ -4,6 +4,7 @@ from sqlalchemy.future import select
 from typing import List
 
 from app.database import get_db
+from app.security import require_roles, PANEL_ROLES, STAFF_ROLES
 from app.models import Sede
 from app.schemas import SedeCreate, SedeResponse
 
@@ -14,7 +15,7 @@ async def list_sedes(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Sede).order_by(Sede.id.asc()))
     return result.scalars().all()
 
-@router.post("", response_model=SedeResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=SedeResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def create_sede(payload: SedeCreate, db: AsyncSession = Depends(get_db)):
     nombre_clean = payload.nombre.strip()
     etiqueta_clean = payload.etiqueta.strip().upper()
@@ -44,7 +45,7 @@ async def create_sede(payload: SedeCreate, db: AsyncSession = Depends(get_db)):
     await db.refresh(new_sede)
     return new_sede
 
-@router.put("/{sede_id}", response_model=SedeResponse)
+@router.put("/{sede_id}", response_model=SedeResponse, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def update_sede(sede_id: int, payload: SedeCreate, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Sede).filter(Sede.id == sede_id))
     sede_item = result.scalars().first()
@@ -82,7 +83,7 @@ async def update_sede(sede_id: int, payload: SedeCreate, db: AsyncSession = Depe
     await db.refresh(sede_item)
     return sede_item
 
-@router.delete("/{sede_id}", status_code=status.HTTP_200_OK)
+@router.delete("/{sede_id}", status_code=status.HTTP_200_OK, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def delete_sede(sede_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Sede).filter(Sede.id == sede_id))
     sede_item = result.scalars().first()

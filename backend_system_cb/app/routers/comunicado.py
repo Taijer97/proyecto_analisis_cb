@@ -4,6 +4,7 @@ from sqlalchemy import delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 from app.database import get_db
+from app.security import require_roles, get_current_user, PANEL_ROLES, STAFF_ROLES
 from app.models import Comunicado, ComunicadoLectura, Usuario
 from app.schemas import ComunicadoCreate, ComunicadoResponse
 import logging
@@ -12,7 +13,7 @@ router = APIRouter(prefix="/comunicados", tags=["Comunicados"])
 logger = logging.getLogger("app.comunicado_router")
 
 # 1. Admin endpoints
-@router.get("", response_model=List[ComunicadoResponse])
+@router.get("", response_model=List[ComunicadoResponse], dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def get_all_comunicados(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Comunicado).order_by(Comunicado.created_at.desc()))
     comunicados = result.scalars().all()
@@ -33,7 +34,7 @@ async def get_all_comunicados(db: AsyncSession = Depends(get_db)):
         ))
     return response
 
-@router.post("", response_model=ComunicadoResponse)
+@router.post("", response_model=ComunicadoResponse, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def create_comunicado(comunicado: ComunicadoCreate, db: AsyncSession = Depends(get_db)):
     new_c = Comunicado(
         titulo=comunicado.titulo,
@@ -52,7 +53,7 @@ async def create_comunicado(comunicado: ComunicadoCreate, db: AsyncSession = Dep
         read_count=0
     )
 
-@router.put("/{id}/activar", response_model=ComunicadoResponse)
+@router.put("/{id}/activar", response_model=ComunicadoResponse, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def activar_comunicado(id: int, activo: bool, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Comunicado).filter(Comunicado.id == id))
     c = result.scalars().first()
@@ -83,7 +84,7 @@ async def activar_comunicado(id: int, activo: bool, db: AsyncSession = Depends(g
         read_count=read_count
     )
 
-@router.delete("/{id}")
+@router.delete("/{id}", dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def delete_comunicado(id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Comunicado).filter(Comunicado.id == id))
     c = result.scalars().first()
@@ -97,7 +98,13 @@ async def delete_comunicado(id: int, db: AsyncSession = Depends(get_db)):
 
 # 2. Advisor (mobile app) endpoints
 @router.get("/activo", response_model=Optional[ComunicadoResponse])
-async def get_active_comunicado(usuario_id: int, db: AsyncSession = Depends(get_db)):
+async def get_active_comunicado(
+    usuario_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    # Se usa siempre el usuario del token; el parámetro usuario_id se mantiene solo por compatibilidad.
+    usuario_id = current_user.id
     result = await db.execute(select(Comunicado).filter(Comunicado.activo == True).limit(1))
     active_c = result.scalars().first()
     if not active_c:
@@ -124,7 +131,14 @@ async def get_active_comunicado(usuario_id: int, db: AsyncSession = Depends(get_
     )
 
 @router.post("/{id}/leer")
-async def leer_comunicado(id: int, usuario_id: int, db: AsyncSession = Depends(get_db)):
+async def leer_comunicado(
+    id: int,
+    usuario_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    # Un usuario solo puede marcar como leídos sus propios comunicados.
+    usuario_id = current_user.id
     result = await db.execute(select(Comunicado).filter(Comunicado.id == id))
     c = result.scalars().first()
     if not c:

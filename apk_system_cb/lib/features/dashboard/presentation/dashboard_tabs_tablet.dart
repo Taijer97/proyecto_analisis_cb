@@ -73,6 +73,49 @@ extension DashboardTabsTablet on _DashboardScreenState {
               children: [
                 _buildSidebarItem(0, Icons.home_rounded, 'Inicio'),
                 _buildSidebarItem(1, Icons.visibility_rounded, 'Ver'),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                  child: Tooltip(
+                    message: 'Escanear QR Boleta Minedu',
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _openQrScanner,
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF1691D5), Color(0xFF0D6EFD)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF1691D5).withValues(alpha: 0.35),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: const Column(
+                            children: [
+                              Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 24),
+                              SizedBox(height: 4),
+                              Text(
+                                'Escanear QR',
+                                style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 _buildSidebarItem(2, Icons.analytics_rounded, 'Análisis'),
                 _buildSidebarItem(3, Icons.settings_rounded, 'Ajustes'),
               ],
@@ -186,6 +229,7 @@ extension DashboardTabsTablet on _DashboardScreenState {
   }
 
   Widget _buildTabletSearchBox(BuildContext context) {
+    final bool hasData = _searchResults != null || _creditData != null || _dniSearchController.text.isNotEmpty;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -204,8 +248,16 @@ extension DashboardTabsTablet on _DashboardScreenState {
                 hintText: 'Buscar por DNI del cliente...',
                 hintStyle: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Color(0xFF64748B)), fontSize: 14),
                 prefixIcon: Icon(Icons.search, color: Color(0xFF1691D5), size: 20),
+                suffixIcon: hasData
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 20, color: Colors.grey),
+                        tooltip: 'Limpiar datos y comenzar de cero',
+                        onPressed: _resetSearchAndState,
+                      )
+                    : null,
                 contentPadding: EdgeInsets.symmetric(vertical: 12),
               ),
+              onChanged: (_) => setState(() {}),
             ),
           ),
           SizedBox(width: 12),
@@ -226,6 +278,20 @@ extension DashboardTabsTablet on _DashboardScreenState {
                 : Icon(Icons.search_rounded, size: 18),
             label: Text('BUSCAR DNI', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.5)),
           ),
+          if (hasData) ...[
+            SizedBox(width: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.redAccent,
+                side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.5), width: 1.5),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: _resetSearchAndState,
+              icon: Icon(Icons.cleaning_services_rounded, size: 18),
+              label: Text('NUEVA CONSULTA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            ),
+          ],
         ],
       ),
     );
@@ -798,6 +864,119 @@ extension DashboardTabsTablet on _DashboardScreenState {
                     ],
                   );
                 }).toList(),
+
+                const SizedBox(height: 20),
+
+                // Movements / Payments List
+                Text('Movimientos Recientes', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+
+                Builder(
+                  builder: (context) {
+                    final List movements = cuotas.where((c) => c['color'] == 'AZUL' || c['color'] == 'NEGRO' || c['estado'] == 'NO_COBRADA').toList();
+                    
+                    if (movements.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24.0),
+                        child: Center(
+                          child: Text('No hay movimientos registrados en esta cuenta.', style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 12)),
+                        ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: movements.length,
+                      itemBuilder: (context, index) {
+                        final item = movements[index];
+                        final int number = _toInt(item['numero']);
+                        
+                        final double montoBase = _toDouble(item['monto'] ?? item['monto_cuota'] ?? item['cuota']);
+                        final double montoPagado = _toDouble(item['monto_pagado'] ?? item['monto_cobrado']);
+                        final double value = (montoPagado == 0) ? montoBase : montoPagado;
+
+                        final String dateRaw = item['fecha_vencimiento'] ?? item['fecha_pago'] ?? '';
+                        final String date = dateRaw.length >= 10 ? dateRaw.substring(0, 10) : dateRaw;
+                        final String color = item['color'] ?? '';
+                        
+                        final bool isMissed = color == 'NEGRO' || item['estado'] == 'NO_COBRADA';
+
+                        Color stateColor = isMissed ? Colors.redAccent : const Color(0xFF10B981);
+                        IconData stateIcon = isMissed ? Icons.warning_amber_rounded : Icons.check_circle_rounded;
+                        String title = isMissed ? 'NO COBRADO — Cuota $number' : 'COBRADO — Cuota $number';
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).cardColor,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: stateColor.withValues(alpha: 0.12)),
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        width: 36,
+                                        height: 36,
+                                        decoration: BoxDecoration(
+                                          color: stateColor.withValues(alpha: 0.12),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(stateIcon, color: stateColor, size: 18),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            style: TextStyle(
+                                              color: isMissed ? Colors.redAccent : Theme.of(context).colorScheme.onSurface,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              decoration: isMissed ? TextDecoration.lineThrough : null,
+                                            ),
+                                          ),
+                                          Text(
+                                            isMissed ? 'Venció: $date' : 'Procesado: $date',
+                                            style: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? const Color(0xFF64748B)), fontSize: 10),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: stateColor.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      'S/. ${value.toStringAsFixed(2)}',
+                                      style: TextStyle(
+                                        color: stateColor,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  }
+                ),
               ],
             ),
           ),

@@ -5,16 +5,20 @@ import logging
 
 logger = logging.getLogger("app.websocket")
 
+DASHBOARD_TYPES = ("react", "dashboard")
+MOBILE_TYPES = ("flutter", "flutter_client")
+
 class ConnectionManager:
   def __init__(self):
     # active_connections maps socket objects to metadata dicts (e.g. {"client_type": "react" | "flutter" | "flutter_client", "user_id": "..."})
     self.active_connections: Dict[WebSocket, Dict] = {}
 
-  async def connect(self, websocket: WebSocket, client_type: str = "unknown", user_id: str = "unknown"):
+  async def connect(self, websocket: WebSocket, client_type: str = "unknown", user_id: str = "unknown", role: str = ""):
     await websocket.accept()
     self.active_connections[websocket] = {
         "client_type": client_type,
-        "user_id": user_id
+        "user_id": user_id,
+        "role": role,
     }
     logger.info(f"NOC Backend: WebSocket conectado. Tipo: {client_type}, Usuario: {user_id}. Total: {len(self.active_connections)}")
 
@@ -27,9 +31,15 @@ class ConnectionManager:
     await websocket.send_text(json.dumps(message))
 
   async def broadcast(self, message: dict):
+    """
+    Envía un evento a los paneles web (NOC). Estos eventos incluyen DNIs, logs y métricas,
+    por eso NO se envían a las apps móviles: para ellas usar broadcast_to_type / send_to_user.
+    """
     payload = json.dumps(message)
     disconnected_sockets = []
-    for connection in list(self.active_connections.keys()):
+    for connection, info in list(self.active_connections.items()):
+      if info.get("client_type") not in DASHBOARD_TYPES:
+        continue
       try:
         await connection.send_text(payload)
       except Exception as e:
