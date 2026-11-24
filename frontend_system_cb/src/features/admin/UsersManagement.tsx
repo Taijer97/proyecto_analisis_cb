@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Users, Smartphone, MapPin, RefreshCw, Shield, Search, ExternalLink, CheckCircle2, Building2, Tag, ShieldOff, AlertCircle } from 'lucide-react';
+import { Users, Smartphone, MapPin, RefreshCw, Shield, Search, ExternalLink, CheckCircle2, Building2, Tag, ShieldOff, AlertCircle, Pencil } from 'lucide-react';
 import { useSyncStore } from '../../store/useSyncStore';
+import { getUser } from '../../services/auth';
+import EditUserModal from './EditUserModal';
 
 interface RoleData {
   id: number;
@@ -43,15 +45,20 @@ export const UsersManagement = () => {
   const [selectedSedeFilter, setSelectedSedeFilter] = useState<string>('TODAS');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('TODOS');
   const [actionUserId, setActionUserId] = useState<number | null>(null);
+  const [rolesOptions, setRolesOptions] = useState<RoleData[]>([]);
+  const [editingUser, setEditingUser] = useState<UserData | null>(null);
+  const currentUser = getUser();
+  const editorIsAdmin = currentUser?.role === 'admin';
   const { metrics } = useSyncStore();
 
   const fetchUsersAndSedes = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [resUsers, resSedes] = await Promise.all([
+      const [resUsers, resSedes, resRoles] = await Promise.all([
         fetch(`${API_BASE_URL}/auth/users`),
-        fetch(`${API_BASE_URL}/sedes`)
+        fetch(`${API_BASE_URL}/sedes`),
+        fetch(`${API_BASE_URL}/auth/roles`)
       ]);
 
       if (!resUsers.ok) throw new Error('Error al cargar la lista de usuarios.');
@@ -61,6 +68,10 @@ export const UsersManagement = () => {
       if (resSedes.ok) {
         const dataSedes = await resSedes.json();
         setSedesOptions(dataSedes);
+      }
+
+      if (resRoles.ok) {
+        setRolesOptions(await resRoles.json());
       }
     } catch (err: any) {
       setError(err.message || 'No se pudo cargar la información del servidor.');
@@ -347,7 +358,7 @@ export const UsersManagement = () => {
                 <th>Móvil Vinculado (Modelo e ID Único)</th>
                 <th>Ubicación Registro</th>
                 <th>Fecha</th>
-                <th style={{ textAlign: 'center' }}>Acción Seguridad</th>
+                <th style={{ textAlign: 'center' }}>Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -466,6 +477,28 @@ export const UsersManagement = () => {
                         {user.created_at ? new Date(user.created_at).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
                       </td>
                       <td style={{ textAlign: 'center' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem' }}>
+                        {(editorIsAdmin || roleName !== 'admin') && (
+                          <button
+                            onClick={() => setEditingUser(user)}
+                            title="Editar datos, rol, sede o contraseña"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              padding: '0.4rem 0.75rem',
+                              borderRadius: '6px',
+                              background: 'rgba(6, 182, 212, 0.12)',
+                              border: '1px solid rgba(6, 182, 212, 0.3)',
+                              color: '#22d3ee',
+                              cursor: 'pointer',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            <Pencil size={14} /> Editar
+                          </button>
+                        )}
                         {isBound ? (
                           <button
                             onClick={() => handleUnbindDevice(user.id, user.nombre_completo)}
@@ -492,6 +525,7 @@ export const UsersManagement = () => {
                         ) : (
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>Sin equipo</span>
                         )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -501,6 +535,23 @@ export const UsersManagement = () => {
           </table>
         </div>
       </div>
+
+      {editingUser && (
+        <EditUserModal
+          user={editingUser}
+          roles={rolesOptions}
+          sedes={sedesOptions}
+          isAdmin={editorIsAdmin}
+          isSelf={editingUser.username === currentUser?.username}
+          onClose={() => setEditingUser(null)}
+          onSaved={(msg) => {
+            setEditingUser(null);
+            setSuccessMsg(msg);
+            fetchUsersAndSedes();
+            setTimeout(() => setSuccessMsg(null), 5000);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -73,6 +73,20 @@ class UsuarioBase(BaseModel):
 class UsuarioCreate(UsuarioBase):
     password: str
 
+class UsuarioUpdate(BaseModel):
+    """Edición de un usuario desde el panel. Solo se aplican los campos enviados."""
+    username: Optional[str] = None
+    dni: Optional[str] = None
+    nombre_completo: Optional[str] = None
+    role_id: Optional[int] = None
+    sede_id: Optional[int] = None
+    activo: Optional[bool] = None
+    password: Optional[str] = None  # si viene, restablece la contraseña
+
+class PasswordChangeRequest(BaseModel):
+    password_actual: str
+    password_nueva: str
+
 class UsuarioResponse(UsuarioBase):
     id: int
     created_at: Optional[datetime] = None

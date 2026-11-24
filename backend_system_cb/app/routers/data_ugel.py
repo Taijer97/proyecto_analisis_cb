@@ -1,5 +1,7 @@
+import asyncio
 import csv
 import io
+import uuid
 import logging
 import re
 from typing import List, Optional
@@ -8,9 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File,
 from sqlalchemy import text, select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
+from app.database import get_db, SessionLocal
 from app.security import require_roles, PANEL_ROLES
-from app.models import DataUgelFull
+from app.models import DataUgelFull, Cliente, Credito
+from app.services.credit_sync import ESTADO_NO_VIGENTE
 from app.schemas import DataUgelResponse, DataUgelUpdate
 from app.services.websocket import manager
 
@@ -73,6 +76,58 @@ def parse_date(val: str) -> Optional[datetime.date]:
 
     logger.warning(f"No se pudo parsear la fecha: '{val}'")
     return None
+
+async def _detalle_bajas(db: AsyncSession, convenio: str, codmods_in_csv: set) -> List[dict]:
+    """
+    Plazas del convenio que están en la base pero NO en el archivo: son las que se eliminan
+    (docentes que ya no trabajan). Incluye si el DNI tiene un crédito vigente con la cooperativa.
+    """
+    if not convenio or not codmods_in_csv:
+        return []
+    result = await db.execute(
+        select(DataUgelFull).filter(
+            DataUgelFull.convenio == convenio,
+            DataUgelFull.codmod.isnot(None),
+            DataUgelFull.codmod.notin_(list(codmods_in_csv)),
+        ).order_by(DataUgelFull.paterno, DataUgelFull.materno, DataUgelFull.nombres)
+    )
+    plazas = result.scalars().all()
+    if not plazas:
+        return []
+
+    # Deuda vigente por DNI (excluye contratos que el origen ya no devuelve)
+    dnis = list({p.dni for p in plazas if p.dni})
+    deuda_por_dni: dict = {}
+    for i in range(0, len(dnis), 1000):
+        res_cr = await db.execute(
+            select(Cliente.dni, func.count(Credito.id), func.sum(Credito.saldo_pendiente))
+            .join(Credito, Credito.cliente_id == Cliente.id)
+            .filter(Cliente.dni.in_(dnis[i:i + 1000]), Credito.estado != ESTADO_NO_VIGENTE)
+            .group_by(Cliente.dni)
+        )
+        for dni, n, saldo in res_cr.all():
+            deuda_por_dni[dni] = (int(n or 0), float(saldo or 0.0))
+
+    detalle = []
+    for p in plazas:
+        n_cred, saldo = deuda_por_dni.get(p.dni, (0, 0.0))
+        detalle.append({
+            "id": p.id,
+            "dni": p.dni,
+            "paterno": p.paterno,
+            "materno": p.materno,
+            "nombres": p.nombres,
+            "codmod": p.codmod,
+            "cargo": p.cargo,
+            "ii_ee": p.ii_ee,
+            "tipser": p.tipser,
+            "liquidez": p.liquidez,
+            "fecha_termino": p.fecha_termino.isoformat() if p.fecha_termino else None,
+            "creditos_vigentes": n_cred,
+            "saldo_pendiente": round(saldo, 2),
+        })
+    return detalle
+
 
 def clean_header(h: str) -> str:
     if not h:
@@ -256,9 +311,11 @@ async def validate_csv_ugel(file: UploadFile = File(...), convenio: str = Form("
             )
             db_codmods = set(r[0] for r in (await db.execute(stmt_codmods)).fetchall())
             to_delete_estimate = len(db_codmods - codmods_in_csv_set)
+            to_delete = await _detalle_bajas(db, convenio, codmods_in_csv_set)
         else:
             current_db_count = 0
             to_delete_estimate = 0
+            to_delete = []
         
         return {
             "success": True,
@@ -273,7 +330,8 @@ async def validate_csv_ugel(file: UploadFile = File(...), convenio: str = Form("
             "convenio": convenio,
             "current_db_count": current_db_count,
             "codmods_in_csv": len(codmods_in_csv_set),
-            "to_delete_estimate": to_delete_estimate
+            "to_delete_estimate": to_delete_estimate,
+            "to_delete": to_delete
         }
 
     except Exception as e:
@@ -289,16 +347,84 @@ async def validate_csv_ugel(file: UploadFile = File(...), convenio: str = Form("
             "preview": []
         }
 
-@router.post("/upload")
-async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form(""), db: AsyncSession = Depends(get_db)):
+# Cargas en curso/terminadas (en memoria del proceso). La carga corre en segundo plano
+# porque con miles de filas tarda más que el tiempo máximo del proxy (504 Gateway Timeout).
+_CARGAS: dict = {}
+_TAREAS_CARGA: set = set()
+_MAX_CARGAS_GUARDADAS = 20
+
+
+@router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
+async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form("")):
     """
-    Sube un archivo CSV delimitado por punto y coma (;) para cargar plazas de UGEL.
-    Se limpia la base de datos previa y se inserta en lote.
+    Recibe el CSV (;) de plazas UGEL y lo procesa en segundo plano.
+    Responde enseguida con un `job_id`; el resultado se consulta en GET /data-ugel/upload/{job_id}
+    y el avance llega por WebSocket (`ugel_upload_progress`).
     """
-    logger.info(f"NOC: Iniciando carga de archivo de plazas UGEL: {file.filename}")
-    
+    contents = await file.read()
+    if not contents:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El archivo CSV está vacío.")
+
+    en_curso = [j for j in _CARGAS.values() if j["status"] == "in_progress" and j["convenio"] == convenio]
+    if en_curso:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Ya hay una carga en curso para {convenio or 'este convenio'}.")
+
+    job_id = uuid.uuid4().hex
+    _CARGAS[job_id] = {
+        "job_id": job_id,
+        "status": "in_progress",
+        "convenio": convenio,
+        "filename": file.filename,
+        "started_at": datetime.now().isoformat(),
+        "finished_at": None,
+        "result": None,
+        "error": None,
+    }
+    tarea = asyncio.create_task(_ejecutar_carga(job_id, contents, file.filename, convenio))
+    _TAREAS_CARGA.add(tarea)
+    tarea.add_done_callback(_TAREAS_CARGA.discard)
+    return {"success": True, "job_id": job_id, "status": "in_progress"}
+
+
+@router.get("/upload/{job_id}")
+async def estado_carga_ugel(job_id: str):
+    job = _CARGAS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Carga no encontrada (el servidor pudo reiniciarse).")
+    return job
+
+
+async def _ejecutar_carga(job_id: str, contents: bytes, filename: str, convenio: str):
+    job = _CARGAS[job_id]
     try:
-        contents = await file.read()
+        async with SessionLocal() as db:
+            job["result"] = await _procesar_carga(contents, filename, convenio, db)
+        job["status"] = "completed"
+    except HTTPException as e:
+        job["status"] = "failed"
+        job["error"] = e.detail
+    except Exception as e:  # noqa: BLE001
+        logger.exception(f"Error en carga UGEL {job_id}")
+        job["status"] = "failed"
+        job["error"] = f"Error interno procesando el archivo CSV: {e}"
+    finally:
+        job["finished_at"] = datetime.now().isoformat()
+        if job["status"] == "failed":
+            await manager.broadcast({
+                "event": "ugel_upload_progress",
+                "data": {"progress": 0.0, "processed": 0, "total": 0, "status": "failed", "message": job["error"]},
+            })
+        # Conserva solo las últimas cargas terminadas
+        terminadas = sorted((j for j in _CARGAS.values() if j["status"] != "in_progress"), key=lambda j: j["finished_at"] or "")
+        for viejo in terminadas[:-_MAX_CARGAS_GUARDADAS]:
+            _CARGAS.pop(viejo["job_id"], None)
+
+
+async def _procesar_carga(contents: bytes, filename: str, convenio: str, db: AsyncSession) -> dict:
+    """Carga un CSV delimitado por punto y coma (;) de plazas UGEL (upsert + baja de huérfanos)."""
+    logger.info(f"NOC: Iniciando carga de archivo de plazas UGEL: {filename}")
+
+    try:
         try:
             decoded = contents.decode("utf-8-sig")
         except UnicodeDecodeError:
@@ -531,25 +657,21 @@ async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form("")
         
         # === FULL SYNC: Eliminar registros del convenio que ya no están en el CSV ===
         deleted_count = 0
+        eliminados_detalle: List[dict] = []
         if convenio:
             if codmods_in_csv:
-                stmt_orphans = select(DataUgelFull).filter(
-                    DataUgelFull.convenio == convenio,
-                    DataUgelFull.codmod.isnot(None),
-                    DataUgelFull.codmod.notin_(list(codmods_in_csv))
-                )
-                result_orphans = await db.execute(stmt_orphans)
-                orphan_records = result_orphans.scalars().all()
-                
-                for orphan in orphan_records:
-                    await db.delete(orphan)
-                
-                if orphan_records:
+                # Se guarda el detalle antes de borrar, para el reporte de bajas
+                eliminados_detalle = await _detalle_bajas(db, convenio, codmods_in_csv)
+                # Un solo DELETE por ids (antes se borraba fila por fila: muy lento con la BD remota)
+                ids_bajas = [b["id"] for b in eliminados_detalle]
+                for i in range(0, len(ids_bajas), 1000):
+                    res_del = await db.execute(
+                        DataUgelFull.__table__.delete().where(DataUgelFull.id.in_(ids_bajas[i:i + 1000]))
+                    )
+                    deleted_count += res_del.rowcount or 0
+                if ids_bajas:
                     await db.commit()
-                    deleted_count = len(orphan_records)
                     logger.info(f"Full-sync {convenio}: eliminados {deleted_count} registros huérfanos.")
-            else:
-                stmt_orphans = None
         
         # Notify React NOC dashboard in real-time
         await manager.broadcast({
@@ -566,7 +688,8 @@ async def upload_csv_ugel(file: UploadFile = File(...), convenio: str = Form("")
             "total_importados": total_to_save,
             "nuevos": nuevos,
             "actualizados": actualizados,
-            "eliminados": deleted_count
+            "eliminados": deleted_count,
+            "eliminados_detalle": eliminados_detalle
         }
 
     except HTTPException:

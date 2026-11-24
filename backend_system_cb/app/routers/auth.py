@@ -10,7 +10,10 @@ import httpx
 from sqlalchemy.orm import selectinload
 from app.database import get_db
 from app.models import Usuario, Role, Sede, Cliente, Telefono
-from app.schemas import LoginRequest, TokenResponse, UsuarioCreate, UsuarioResponse, ClientRegisterRequest, VerifyDniRequest
+from app.schemas import (
+    LoginRequest, TokenResponse, UsuarioCreate, UsuarioResponse, ClientRegisterRequest, VerifyDniRequest,
+    UsuarioUpdate, PasswordChangeRequest, RoleResponse,
+)
 from app.config import settings
 from app.security import (
     get_current_user, require_roles, role_of,
@@ -175,6 +178,118 @@ async def list_users(db: AsyncSession = Depends(get_db)):
         .order_by(Usuario.created_at.desc())
     )
     return result.scalars().all()
+
+MIN_PASSWORD_LEN = 6
+
+
+async def _load_user(db: AsyncSession, user_id: int) -> Optional[Usuario]:
+    result = await db.execute(
+        select(Usuario)
+        .options(selectinload(Usuario.role), selectinload(Usuario.sede))
+        .filter(Usuario.id == user_id)
+        .execution_options(populate_existing=True)
+    )
+    return result.scalars().first()
+
+
+@router.get("/roles", response_model=List[RoleResponse], dependencies=[Depends(require_roles(*PANEL_ROLES))])
+async def list_roles(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Role).order_by(Role.id))
+    return result.scalars().all()
+
+
+@router.put("/users/{user_id}", response_model=UsuarioResponse)
+async def update_user(
+    user_id: int,
+    payload: UsuarioUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(require_roles(*PANEL_ROLES)),
+):
+    """Edita datos, rol, sede, estado o contraseña de un usuario (admin y supervisor)."""
+    user = await _load_user(db, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+
+    editor_es_admin = role_of(current_user) == ROLE_ADMIN
+    es_mi_cuenta = user.id == current_user.id
+
+    # Un supervisor no puede tocar cuentas de administrador
+    if not editor_es_admin and role_of(user) == ROLE_ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo un administrador puede editar a otro administrador")
+
+    data = payload.model_dump(exclude_unset=True)
+
+    for campo in ("username", "dni", "nombre_completo"):
+        if campo in data:
+            valor = (data[campo] or "").strip()
+            if not valor:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"El campo '{campo}' no puede quedar vacío")
+            data[campo] = valor
+
+    # Unicidad de usuario y DNI
+    if "username" in data or "dni" in data:
+        filtros = []
+        if "username" in data:
+            filtros.append(Usuario.username == data["username"])
+        if "dni" in data:
+            filtros.append(Usuario.dni == data["dni"])
+        cond = filtros[0] if len(filtros) == 1 else (filtros[0] | filtros[1])
+        result_dup = await db.execute(select(Usuario).filter(cond, Usuario.id != user.id))
+        if result_dup.scalars().first():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El nombre de usuario o DNI ya está registrado")
+
+    if "role_id" in data and data["role_id"] != user.role_id:
+        result_role = await db.execute(select(Role).filter(Role.id == data["role_id"]))
+        nuevo_rol = result_role.scalars().first()
+        if not nuevo_rol:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Rol no válido")
+        if nuevo_rol.nombre == ROLE_ADMIN and not editor_es_admin:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo un administrador puede asignar el rol de administrador")
+        if es_mi_cuenta:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No puedes cambiar tu propio rol")
+
+    if "sede_id" in data and data["sede_id"] is not None:
+        result_sede = await db.execute(select(Sede).filter(Sede.id == data["sede_id"]))
+        if not result_sede.scalars().first():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Sede no válida")
+
+    if data.get("activo") is False and es_mi_cuenta:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No puedes desactivar tu propia cuenta")
+
+    nueva_password = data.pop("password", None)
+    if nueva_password is not None and nueva_password != "":
+        if len(nueva_password) < MIN_PASSWORD_LEN:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"La contraseña debe tener al menos {MIN_PASSWORD_LEN} caracteres")
+        user.hashed_password = get_password_hash(nueva_password)
+
+    for campo, valor in data.items():
+        if campo == "activo" and valor is None:
+            continue
+        setattr(user, campo, valor)
+
+    await db.commit()
+    return await _load_user(db, user.id)
+
+
+@router.put("/me/password", status_code=status.HTTP_200_OK)
+async def change_my_password(
+    payload: PasswordChangeRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Cambio de contraseña del propio usuario: exige la contraseña actual."""
+    if not verify_password(payload.password_actual, current_user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La contraseña actual es incorrecta")
+    if len(payload.password_nueva) < MIN_PASSWORD_LEN:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"La contraseña debe tener al menos {MIN_PASSWORD_LEN} caracteres")
+    if payload.password_nueva == payload.password_actual:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La nueva contraseña debe ser distinta de la actual")
+
+    user = await _load_user(db, current_user.id)
+    user.hashed_password = get_password_hash(payload.password_nueva)
+    await db.commit()
+    return {"status": "ok", "message": "Contraseña actualizada"}
+
 
 @router.delete("/users/{user_id}/device", status_code=status.HTTP_200_OK, dependencies=[Depends(require_roles(*PANEL_ROLES))])
 async def unbind_user_device(user_id: int, db: AsyncSession = Depends(get_db)):

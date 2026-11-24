@@ -14,9 +14,12 @@ import {
   X,
   Sparkles,
   Building2,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Printer
 } from 'lucide-react';
 import { nocWebSocket } from '../../services/websocket';
+import ReporteBajasModal from './ReporteBajasModal';
+import type { BajaUgel } from './ReporteBajasModal';
 import '../../App.css';
 
 interface DataUgelRecord {
@@ -89,6 +92,9 @@ export const DataUgelManagement: React.FC = () => {
   const [uploadProgress, setUploadProgress] = useState<{ progress: number; processed: number; total: number; message: string } | null>(null);
   // Upload result detail
   const [uploadResult, setUploadResult] = useState<{ nuevos: number; actualizados: number; eliminados: number } | null>(null);
+  // Reporte de bajas: docentes que salen de la nómina (antes de confirmar o ya eliminados)
+  const [reporteBajas, setReporteBajas] = useState<{ bajas: BajaUgel[]; modo: 'previa' | 'aplicada'; convenio: string; archivo: string | null } | null>(null);
+  const [bajasAplicadas, setBajasAplicadas] = useState<{ bajas: BajaUgel[]; convenio: string; archivo: string | null } | null>(null);
 
   // Modals state
   const [editingRecord, setEditingRecord] = useState<DataUgelRecord | null>(null);
@@ -245,17 +251,53 @@ export const DataUgelManagement: React.FC = () => {
     formData.append('convenio', selectedConvenio);
 
     try {
+      // La carga corre en segundo plano en el servidor: se envía el archivo, se recibe un job_id
+      // y se consulta el estado hasta que termine (evita el 504 del proxy en cargas grandes).
       const res = await fetch(`${API_BASE_URL}/data-ugel/upload`, {
         method: 'POST',
         body: formData
       });
+      const inicio = await res.json().catch(() => ({}));
+      if (!res.ok || !inicio.job_id) {
+        setUploadMessage({ text: inicio.detail || 'No se pudo iniciar la carga del archivo.', type: 'error' });
+        return;
+      }
 
-      const data = await res.json();
-      if (res.ok && data.success) {
+      let data: any = null;
+      let fallosSeguidos = 0;
+      while (true) {
+        await new Promise((r) => setTimeout(r, 2000));
+        try {
+          const resEstado = await fetch(`${API_BASE_URL}/data-ugel/upload/${inicio.job_id}`);
+          const estado = await resEstado.json().catch(() => ({}));
+          if (resEstado.status === 404) {
+            setUploadMessage({ text: estado.detail || 'Se perdió el seguimiento de la carga. Revisa los registros antes de volver a subir.', type: 'error' });
+            return;
+          }
+          if (!resEstado.ok) throw new Error(estado.detail || `HTTP ${resEstado.status}`);
+          fallosSeguidos = 0;
+          if (estado.status === 'completed') { data = estado.result; break; }
+          if (estado.status === 'failed') {
+            setUploadMessage({ text: estado.error || 'Error al guardar los registros.', type: 'error' });
+            return;
+          }
+        } catch {
+          // Cortes momentáneos de red/proxy: se reintenta; tras ~1 minuto se avisa
+          fallosSeguidos += 1;
+          if (fallosSeguidos >= 30) {
+            setUploadMessage({ text: 'Se perdió la conexión mientras se procesaba la carga. Puede haber terminado: revisa los registros.', type: 'error' });
+            return;
+          }
+        }
+      }
+
+      if (data && data.success) {
         const nuevos = data.nuevos ?? 0;
         const actualizados = data.actualizados ?? 0;
         const eliminados = data.eliminados ?? 0;
         setUploadResult({ nuevos, actualizados, eliminados });
+        const detalle: BajaUgel[] = Array.isArray(data.eliminados_detalle) ? data.eliminados_detalle : [];
+        setBajasAplicadas(detalle.length > 0 ? { bajas: detalle, convenio: selectedConvenio, archivo: selectedFile?.name ?? null } : null);
         setUploadMessage({ 
           text: `¡Sincronización de ${selectedConvenio} completada!`, 
           type: 'success' 
@@ -629,6 +671,21 @@ export const DataUgelManagement: React.FC = () => {
                       <strong>{validationReport.to_delete_estimate} docente(s)</strong> de <strong>{selectedConvenio}</strong> que están en la base de datos
                       actual <strong>no aparecen en este archivo CSV</strong> y serán eliminados al confirmar.
                       Esto garantiza que la DB refleje exactamente la nómina actual.
+                      {Array.isArray(validationReport.to_delete) && validationReport.to_delete.length > 0 && (
+                        <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => setReporteBajas({ bajas: validationReport.to_delete, modo: 'previa', convenio: selectedConvenio, archivo: selectedFile?.name ?? null })}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.4rem 0.8rem', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.4)', background: 'rgba(239,68,68,0.12)', color: '#fca5a5', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            <Printer size={13} /> Ver / imprimir reporte de bajas
+                          </button>
+                          {(() => {
+                            const n = (validationReport.to_delete as BajaUgel[]).filter((b) => b.creditos_vigentes > 0).length;
+                            return n > 0 ? <span><strong>{n}</strong> con crédito vigente.</span> : null;
+                          })()}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -818,6 +875,15 @@ export const DataUgelManagement: React.FC = () => {
                     <span style={{ fontSize: '0.75rem', color: 'var(--color-online)' }}>✦ Nuevos: <strong>{uploadResult.nuevos}</strong></span>
                     <span style={{ fontSize: '0.75rem', color: 'var(--accent-cyan)' }}>↻ Actualizados: <strong>{uploadResult.actualizados}</strong></span>
                     <span style={{ fontSize: '0.75rem', color: uploadResult.eliminados > 0 ? '#fca5a5' : 'var(--text-muted)' }}>✕ Eliminados: <strong>{uploadResult.eliminados}</strong></span>
+                    {bajasAplicadas && (
+                      <button
+                        type="button"
+                        onClick={() => setReporteBajas({ ...bajasAplicadas, modo: 'aplicada' })}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.15rem 0.6rem', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.4)', background: 'rgba(239,68,68,0.12)', color: '#fca5a5', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        <Printer size={12} /> Reporte de eliminados
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -1239,6 +1305,15 @@ export const DataUgelManagement: React.FC = () => {
         </div>
       )}
 
+      {reporteBajas && (
+        <ReporteBajasModal
+          bajas={reporteBajas.bajas}
+          convenio={reporteBajas.convenio}
+          archivo={reporteBajas.archivo}
+          modo={reporteBajas.modo}
+          onClose={() => setReporteBajas(null)}
+        />
+      )}
     </div>
   );
 };

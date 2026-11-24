@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
-import { Activity, Compass, Settings, FileText, Shield, RefreshCw, Building2, Database, Megaphone, Download, LogOut } from 'lucide-react';
+import { Activity, Compass, Settings, FileText, Shield, RefreshCw, Building2, Database, Megaphone, Download, LogOut, KeyRound } from 'lucide-react';
 import { API_BASE_URL, getUser, logout } from './services/auth';
 import NocMonitor from './features/noc/components/NocMonitor';
 import GpsMap from './features/map/components/GpsMap';
@@ -9,6 +9,7 @@ import SedesManagement from './features/admin/SedesManagement';
 import DataUgelManagement from './features/admin/DataUgelManagement';
 import ComunicadosManagement from './features/admin/ComunicadosManagement';
 import VersionsManagement from './features/admin/VersionsManagement';
+import ChangePasswordModal from './features/auth/ChangePasswordModal';
 import { nocWebSocket } from './services/websocket';
 import { useSyncStore } from './store/useSyncStore';
 import './App.css';
@@ -54,6 +55,7 @@ const ReportsPlaceholder = () => (
 function App() {
   const [activeTab, setActiveTab] = useState('/');
   const currentUser = getUser();
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   // Initialize WebSocket connection and fetch real metrics on mount
   useEffect(() => {
@@ -278,6 +280,14 @@ function App() {
                   {currentUser?.nombre_completo || currentUser?.username} ({currentUser?.role})
                 </span>
               </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
+              <button
+                onClick={() => setShowChangePassword(true)}
+                title="Cambiar mi contraseña"
+                style={{ background: 'none', border: 'none', color: 'var(--accent-cyan)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.7rem' }}
+              >
+                <KeyRound size={12} /> Clave
+              </button>
               <button
                 onClick={logout}
                 title="Cerrar sesión"
@@ -285,6 +295,7 @@ function App() {
               >
                 <LogOut size={12} /> Salir
               </button>
+              </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>v1.0.0 (Vite + TS)</span>
@@ -322,6 +333,7 @@ function App() {
         </main>
 
       </div>
+      {showChangePassword && <ChangePasswordModal onClose={() => setShowChangePassword(false)} />}
     </Router>
   );
 }
