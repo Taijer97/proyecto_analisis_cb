@@ -102,7 +102,12 @@ extension DashboardSearch on _DashboardScreenState {
     if (_preferLocalSearch) {
       // 1. Intentar local primero
       final bool localFound = await _tryLocalSearch(dni);
-      if (localFound) return;
+      if (localFound) {
+        // La caché descargada puede estar desactualizada (p. ej. un contrato nuevo
+        // emitido después de la descarga): se refresca en segundo plano con el servidor.
+        _tryOnlineSearch(dni, silencioso: true);
+        return;
+      }
 
       // 2. Si no hay local, buscar en el servidor
       final bool onlineFound = await _tryOnlineSearch(dni);
@@ -140,10 +145,11 @@ extension DashboardSearch on _DashboardScreenState {
 
   Future<bool> _tryLocalSearch(String dni) async {
     try {
-      final offlineMatch = await JamuywasiOfflineService.searchOfflineByDni(dni);
-      if (offlineMatch != null && mounted) {
+      final offlineMatches = await JamuywasiOfflineService.searchOfflineByDni(dni);
+      if (offlineMatches.isNotEmpty && mounted) {
+        final offlineMatch = offlineMatches.first;
         setState(() {
-          _searchResults = [offlineMatch];
+          _searchResults = offlineMatches;
           _creditData = offlineMatch;
 
           // Real Jamuywasi structure: {consulta, credito:{cliente, dni,...}, resumen_cuotas, historial_cuotas}
@@ -187,16 +193,36 @@ extension DashboardSearch on _DashboardScreenState {
     return false;
   }
 
-  Future<bool> _tryOnlineSearch(String dni) async {
+  /// Consulta el servidor. Con [silencioso] solo reemplaza lo que ya muestra la
+  /// búsqueda local (sin alertas ni cambiar el estado de carga) y solo si el
+  /// DNI consultado sigue siendo el que está en pantalla.
+  Future<bool> _tryOnlineSearch(String dni, {bool silencioso = false}) async {
     try {
       final dioClient = ref.read(dioClientProvider);
       final response = await dioClient.dio.get('/sync/query/$dni');
-      
+
       if (response.statusCode == 200 && response.data != null) {
         final data = response.data;
         if (data['success'] == true) {
-          final creditos = data['creditos'] as List;
+          // Los contratos que el origen ya no devuelve (NO_VIGENTE) no se muestran,
+          // aunque el servidor consultado todavía no los filtre.
+          final creditos = (data['creditos'] as List)
+              .where((c) => c is! Map || c['estado']?.toString().toUpperCase() != 'NO_VIGENTE')
+              .toList();
           if (creditos.isNotEmpty) {
+            if (silencioso) {
+              if (!mounted || _dniSearchController.text.trim() != dni || _searchResults == null) return false;
+              setState(() {
+                _searchResults = creditos;
+                final String nombresSrv = data['cliente']?['nombres']?.toString() ?? '';
+                if (nombresSrv.isNotEmpty && !nombresSrv.startsWith('Cliente')) {
+                  _clientInfo = Map<String, dynamic>.from(data['cliente']);
+                }
+                if (data['ugel_data'] != null) _ugelData = Map<String, dynamic>.from(data['ugel_data']);
+                _creditData = Map<String, dynamic>.from(creditos.first);
+              });
+              return true;
+            }
             if (mounted) {
               setState(() {
                 _searchResults = creditos;

@@ -63,13 +63,15 @@ extension DashboardConnectivity on _DashboardScreenState {
     final valPrio = await storage.read(key: 'evaluacion_boleta_prioridad');
     final valRestar = await storage.read(key: 'evaluacion_restar_ignorados');
     final valMonto = await storage.read(key: 'monto_no_afecto');
+    final valQrAuto = await storage.read(key: kBoletaQrAutomaticaKey);
     if (mounted) {
       setState(() {
         _preferLocalSearch = val != 'false';
+        _qrLecturaAutomatica = valQrAuto != 'false';
         _evaluacionBoletaPrioridad = valPrio == 'true';
         _restarDescuentosIgnorados = valRestar == 'true';
         if (valMonto != null) {
-          _montoNoAfectoConfigured = double.tryParse(valMonto) ?? 300.0;
+          _montoNoAfectoConfigured = double.tryParse(valMonto) ?? 0.0;
         }
       });
     }

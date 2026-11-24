@@ -277,15 +277,22 @@ class BoletaQrResponse {
   final BoletaDatos? datos;
   final String? error;
 
+  /// Solo en el flujo manual: captcha nuevo cuando el ingresado fue incorrecto.
+  final String? nuevoCaptchaBase64;
+
   BoletaQrResponse({
     required this.success,
     this.pdfBase64,
     this.bytes,
     this.datos,
     this.error,
+    this.nuevoCaptchaBase64,
   });
 
+  bool get tienePdf => pdfBase64 != null && pdfBase64!.isNotEmpty;
+
   factory BoletaQrResponse.fromJson(Map<String, dynamic> json) {
+    final detail = json['detail'];
     return BoletaQrResponse(
       success: json['success'] == true,
       pdfBase64: json['pdf']?.toString(),
@@ -293,7 +300,31 @@ class BoletaQrResponse {
       datos: json['datos'] != null && json['datos'] is Map<String, dynamic>
           ? BoletaDatos.fromJson(json['datos'] as Map<String, dynamic>)
           : null,
-      error: json['error']?.toString() ?? json['message']?.toString(),
+      error: json['error']?.toString() ??
+          json['message']?.toString() ??
+          (detail is String ? detail : null),
+      nuevoCaptchaBase64: json['nuevo_captcha_img_base64']?.toString(),
     );
   }
+}
+
+/// Sesión del flujo manual de lectura de boletas (captcha ingresado por el asesor).
+class BoletaCaptchaSesion {
+  final String sesionId;
+  final Uint8List imagen;
+  final int expiraEnSeg;
+
+  BoletaCaptchaSesion({
+    required this.sesionId,
+    required this.imagen,
+    required this.expiraEnSeg,
+  });
+}
+
+class BoletaQrException implements Exception {
+  final String message;
+  BoletaQrException(this.message);
+
+  @override
+  String toString() => message;
 }

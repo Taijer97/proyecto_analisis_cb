@@ -104,9 +104,11 @@ async def startup_db_setup():
                 ("Satipo", "UGELST"),
                 ("Puerto Bermúdez", "UGELPB"),
             ]
-            for nombre_s, etiqueta_s in sedes_to_seed:
-                result_s = await db.execute(select(Sede).filter(Sede.nombre == nombre_s))
-                if not result_s.scalars().first():
+            # Solo se siembran en una base vacía: si un admin renombra o elimina una sede
+            # desde el panel, no debe volver a aparecer en cada reinicio.
+            result_any_sede = await db.execute(select(Sede).limit(1))
+            if not result_any_sede.scalars().first():
+                for nombre_s, etiqueta_s in sedes_to_seed:
                     db.add(Sede(nombre=nombre_s, etiqueta=etiqueta_s))
             await db.commit()
 

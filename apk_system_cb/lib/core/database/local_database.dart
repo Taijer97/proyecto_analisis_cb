@@ -159,7 +159,10 @@ class LocalDatabase extends _$LocalDatabase {
   }
 
   Future<List<Credito>> getCreditosForCliente(int clienteId) {
-    return (select(creditos)..where((t) => t.clienteId.equals(clienteId))).get();
+    // Excluye contratos que el sistema de origen dejó de devolver (marcados por el backend).
+    return (select(creditos)
+          ..where((t) => t.clienteId.equals(clienteId) & t.estado.equals('NO_VIGENTE').not()))
+        .get();
   }
 
   Future<List<CronogramaPago>> getCronogramaForCredito(int creditoId) {

@@ -3,11 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:open_filex/open_filex.dart';
 
+import '../../../core/providers/providers.dart';
 import '../../../core/widgets/custom_alert.dart';
 import '../data/boleta_qr_service.dart';
+import '../domain/boleta_qr_models.dart';
 import '../providers/boleta_qr_provider.dart';
 import '../providers/boleta_providers.dart';
+import 'boleta_captcha_dialog.dart';
 import 'boleta_upload_screen.dart';
 
 /// Screen interactiva y ultra-profesional para escanear códigos QR de Boletas Minedu.
@@ -75,10 +79,25 @@ class _BoletaQrScannerScreenState extends ConsumerState<BoletaQrScannerScreen>
       _isProcessing = true;
     });
 
+    bool loadingShown = false;
     try {
       _scannerController.stop();
 
+      // Ajustes → "Lectura Automática de QR Boleta" apagada: ir directo al captcha manual.
+      final autoPref = await ref.read(secureStorageProvider).read(key: kBoletaQrAutomaticaKey);
+      if (autoPref == 'false') {
+        if (!mounted) return;
+        final manual = await BoletaCaptchaDialog.show(context, qrUrl: url);
+        if (manual == null || !manual.success || manual.datos == null) {
+          _restartScanner();
+          return;
+        }
+        await _aplicarBoleta(manual);
+        return;
+      }
+
       if (mounted) {
+        loadingShown = true;
         showDialog(
           context: context,
           barrierDismissible: false,
@@ -122,135 +141,34 @@ class _BoletaQrScannerScreenState extends ConsumerState<BoletaQrScannerScreen>
         );
       }
 
-      final response = await BoletaQrService.processQrUrl(url);
+      BoletaQrResponse response = await BoletaQrService.processQrUrl(url);
 
-      if (mounted) {
+      if (mounted && loadingShown) {
         Navigator.of(context, rootNavigator: true).pop();
       }
+      loadingShown = false;
 
-      if (response.success && response.datos != null) {
-        final datos = response.datos!;
-
-        if (datos.esAntigua && mounted) {
-          final bool? continuar = await showDialog<bool>(
-            context: context,
-            barrierDismissible: false,
-            builder: (ctx) => AlertDialog(
-              backgroundColor: const Color(0xFF0F172A),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(color: Colors.amber.withValues(alpha: 0.3)),
-              ),
-              title: const Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded,
-                      color: Colors.amberAccent, size: 28),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Alerta: Boleta Antigua',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'La boleta escaneada corresponde al periodo "${datos.periodo}", la cual tiene 2 meses o más de antigüedad.',
-                    style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.amberAccent.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: Colors.amberAccent.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: const Text(
-                      '⚠️ Se recomienda solicitar al docente la boleta del mes actual o anterior para una evaluación válida.',
-                      style: TextStyle(
-                        color: Colors.amberAccent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text(
-                    'Cancelar',
-                    style: TextStyle(color: Color(0xFF94A3B8)),
-                  ),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.amberAccent,
-                    foregroundColor: const Color(0xFF0F172A),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text(
-                    'Usar de todos modos',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          );
-
-          if (continuar != true) {
-            _restartScanner();
-            return;
-          }
+      // Respaldo: si la lectura automática falla, el asesor ingresa el captcha a mano.
+      if (!(response.success && response.datos != null)) {
+        if (!mounted) return;
+        final manual = await BoletaCaptchaDialog.show(
+          context,
+          qrUrl: url,
+          motivo: response.error ?? 'La lectura automática no devolvió datos.',
+        );
+        if (manual == null || !manual.success || manual.datos == null) {
+          _restartScanner();
+          return;
         }
-
-        ref.read(boletaQrProvider.notifier).setBoleta(datos);
-        ref.read(boletaScaneadaProvider.notifier).set(datos.toBoletaModel());
-
-        if (mounted) {
-          CustomAlert.show(
-            context,
-            title: 'Boleta Procesada',
-            message:
-                'Boleta de ${datos.nombreCompleto} (${datos.periodo}) cargada exitosamente.',
-            type: AlertType.success,
-            icon: Icons.check_circle_rounded,
-            duration: const Duration(seconds: 3),
-          );
-          Navigator.pop(context, true);
-        }
-      } else {
-        if (mounted) {
-          CustomAlert.show(
-            context,
-            title: 'Error al Leer Boleta',
-            message: response.error ??
-                'No se pudo obtener la información de la boleta desde la URL escaneada.',
-            type: AlertType.error,
-            icon: Icons.error_outline_rounded,
-            duration: const Duration(seconds: 4),
-          );
-        }
-        _restartScanner();
+        response = manual;
       }
+
+      await _aplicarBoleta(response);
     } catch (e) {
       if (mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
+        if (loadingShown) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
         CustomAlert.show(
           context,
           title: 'Error Inesperado',
@@ -259,6 +177,253 @@ class _BoletaQrScannerScreenState extends ConsumerState<BoletaQrScannerScreen>
         );
       }
       _restartScanner();
+    }
+  }
+
+  /// Confirma la boleta leída (con opción de descargar el PDF) y la carga en la evaluación.
+  Future<void> _aplicarBoleta(BoletaQrResponse response) async {
+    final datos = response.datos!;
+
+    if (datos.esAntigua && mounted) {
+      final bool? continuar = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF0F172A),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Colors.amber.withValues(alpha: 0.3)),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded,
+                  color: Colors.amberAccent, size: 28),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Alerta: Boleta Antigua',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'La boleta escaneada corresponde al periodo "${datos.periodo}", la cual tiene 2 meses o más de antigüedad.',
+                style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amberAccent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: Colors.amberAccent.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: const Text(
+                  '⚠️ Se recomienda solicitar al docente la boleta del mes actual o anterior para una evaluación válida.',
+                  style: TextStyle(
+                    color: Colors.amberAccent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text(
+                'Cancelar',
+                style: TextStyle(color: Color(0xFF94A3B8)),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.amberAccent,
+                foregroundColor: const Color(0xFF0F172A),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'Usar de todos modos',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (continuar != true) {
+        _restartScanner();
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    final bool? usar = await _mostrarResultado(response);
+    if (usar != true) {
+      _restartScanner();
+      return;
+    }
+
+    ref.read(boletaQrProvider.notifier).setBoleta(datos);
+    ref.read(boletaScaneadaProvider.notifier).set(datos.toBoletaModel());
+
+    if (mounted) {
+      CustomAlert.show(
+        context,
+        title: 'Boleta Procesada',
+        message:
+            'Boleta de ${datos.nombreCompleto} (${datos.periodo}) cargada exitosamente.',
+        type: AlertType.success,
+        icon: Icons.check_circle_rounded,
+        duration: const Duration(seconds: 3),
+      );
+      Navigator.pop(context, true);
+    }
+  }
+
+  /// Resumen de la boleta leída con botón opcional para descargar el PDF.
+  /// Devuelve true si el asesor decide usar la boleta en la evaluación.
+  Future<bool?> _mostrarResultado(BoletaQrResponse response) {
+    final datos = response.datos!;
+    bool descargando = false;
+
+    Widget fila(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 72,
+                child: Text(label,
+                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+              ),
+              Expanded(
+                child: Text(value.isEmpty ? '—' : value,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+        );
+
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF0F172A),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Colors.greenAccent.withValues(alpha: 0.3)),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.check_circle_rounded, color: Colors.greenAccent, size: 26),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text('Boleta obtenida',
+                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              fila('Titular', datos.nombreCompleto),
+              fila('DNI', datos.dni),
+              fila('Periodo', datos.periodo),
+              fila('UGEL', datos.ugel),
+              if (response.tienePdf) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: descargando
+                        ? null
+                        : () async {
+                            setDialogState(() => descargando = true);
+                            await _descargarPdf(response);
+                            if (ctx.mounted) setDialogState(() => descargando = false);
+                          },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(color: Colors.amberAccent.withValues(alpha: 0.5)),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: descargando
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(color: Colors.amberAccent, strokeWidth: 2),
+                          )
+                        : const Icon(Icons.download_rounded, color: Colors.amberAccent, size: 18),
+                    label: const Text('Descargar PDF',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Escanear otra', style: TextStyle(color: Color(0xFF94A3B8))),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1691D5),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Usar boleta', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _descargarPdf(BoletaQrResponse response) async {
+    try {
+      final file = await BoletaQrService.guardarPdf(response.pdfBase64!, response.datos);
+      final result = await OpenFilex.open(file.path, type: 'application/pdf');
+      if (!mounted) return;
+      if (result.type != ResultType.done) {
+        CustomAlert.show(
+          context,
+          title: 'PDF guardado',
+          message: 'Se guardó en ${file.path}, pero no se encontró una app para abrirlo.',
+          type: AlertType.info,
+          icon: Icons.picture_as_pdf_rounded,
+          duration: const Duration(seconds: 5),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      CustomAlert.show(
+        context,
+        title: 'No se pudo guardar el PDF',
+        message: '$e',
+        type: AlertType.error,
+      );
     }
   }
 

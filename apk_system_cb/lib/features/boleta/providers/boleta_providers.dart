@@ -23,6 +23,10 @@ final evaluacionBoletaPrioridadProvider = FutureProvider<bool>((ref) async {
   return val == 'true';
 });
 
+/// Clave de almacenamiento del interruptor "Lectura automática de QR" (Ajustes).
+/// 'false' = al escanear el QR se pasa directo al ingreso manual del captcha.
+const String kBoletaQrAutomaticaKey = 'boleta_qr_lectura_automatica';
+
 /// Provider para obtener si se deben restar los Descuentos de Menor Prioridad en Modo Prioridad
 final restarDescuentosIgnoradosProvider = FutureProvider<bool>((ref) async {
   final storage = ref.read(secureStorageProvider);

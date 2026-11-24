@@ -918,6 +918,64 @@ extension DashboardSharedWidgets on _DashboardScreenState {
         ),
         const SizedBox(height: 12),
 
+        // Lectura automática del QR de boleta (apagado = captcha manual directo)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _qrLecturaAutomatica ? const Color(0xFF1691D5).withValues(alpha: 0.4) : Colors.amberAccent.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: (_qrLecturaAutomatica ? const Color(0xFF1691D5) : Colors.amberAccent).withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  _qrLecturaAutomatica ? Icons.auto_mode_rounded : Icons.keyboard_rounded,
+                  color: _qrLecturaAutomatica ? const Color(0xFF1691D5) : Colors.amberAccent,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Lectura Automática de QR Boleta',
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _qrLecturaAutomatica
+                        ? 'El captcha de Minedu se resuelve solo; si falla, se pide ingresarlo a mano.'
+                        : 'Apagada: al escanear el QR se pide directamente ingresar el captcha a mano.',
+                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: _qrLecturaAutomatica,
+                activeTrackColor: const Color(0xFF1691D5).withValues(alpha: 0.5),
+                activeThumbColor: const Color(0xFF1691D5),
+                onChanged: (value) async {
+                  final storage = ref.read(secureStorageProvider);
+                  await storage.write(key: kBoletaQrAutomaticaKey, value: value.toString());
+                  setState(() {
+                    _qrLecturaAutomatica = value;
+                  });
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
         // Modo Evaluacion por Prioridad de Boleta (QR/PDF)
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

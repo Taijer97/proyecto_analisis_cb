@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from typing import List
 
@@ -9,7 +10,7 @@ from app.models import Usuario
 from app.security import get_current_user, role_of, STAFF_ROLES
 from app.models import Credito, Cliente
 from app.schemas import CreditoResponse
-from app.services.credit_sync import fetch_and_sync_credits_by_dni
+from app.services.credit_sync import fetch_and_sync_credits_by_dni, ESTADO_NO_VIGENTE
 from app.services.websocket import manager
 
 import logging
@@ -42,7 +43,7 @@ async def get_credits_by_dni(dni: str, db: AsyncSession = Depends(get_db), curre
     result = await db.execute(
         select(Credito)
         .join(Cliente)
-        .filter(Cliente.dni == dni)
+        .filter(Cliente.dni == dni, Credito.estado != ESTADO_NO_VIGENTE)
         .options(
             selectinload(Credito.cliente).selectinload(Cliente.telefonos),
             selectinload(Credito.cliente).selectinload(Cliente.direcciones),
@@ -61,8 +62,10 @@ async def get_credits_by_dni(dni: str, db: AsyncSession = Depends(get_db), curre
     })
     
     # 4. Broadcast database metrics update
-    result_count = await db.execute(select(Credito))
-    total_credits = len(result_count.scalars().all())
+    result_count = await db.execute(
+        select(func.count(Credito.id)).filter(Credito.estado != ESTADO_NO_VIGENTE)
+    )
+    total_credits = result_count.scalar() or 0
     await manager.broadcast({
         "event": "metrics_update",
         "data": {

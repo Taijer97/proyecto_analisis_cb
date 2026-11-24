@@ -71,6 +71,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
   bool _preferLocalSearch = true; // default value
   bool _evaluacionBoletaPrioridad = false; // Evaluacion por prioridad de boleta QR/PDF
   bool _restarDescuentosIgnorados = false; // Restar descuentos ignorados (debajo de MultipleCB)
+  bool _qrLecturaAutomatica = true; // false = el QR de boleta va directo al captcha manual
   bool _isUpdateDialogOpen = false;
   Timer? _inactivityTimer;
 
@@ -88,7 +89,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
   String? _evaluationStatus;
   String? _evaluationMessage;
   Color? _evaluationColor;
-  double _montoNoAfectoConfigured = 300.0;
+  double _montoNoAfectoConfigured = 0.0;
 
   // Cooperativa CB Pending Loans
   List<dynamic>? _pendingLoans;

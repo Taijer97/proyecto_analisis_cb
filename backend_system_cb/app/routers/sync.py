@@ -11,7 +11,7 @@ from app.security import require_roles, PANEL_ROLES, STAFF_ROLES
 from app.models import Pago, Visita, Cobranza, GpsLog, Credito, Cliente, SystemLog, SyncQueue, CronogramaPago, Usuario, Sede, DataUgelFull
 from app.schemas import SyncUploadRequest
 from app.services.websocket import manager
-from app.services.credit_sync import fetch_and_sync_credits_by_dni
+from app.services.credit_sync import fetch_and_sync_credits_by_dni, ESTADO_NO_VIGENTE
 from app.services.convenio_sync import run_convenio_sync, run_general_sync, active_sync_tasks
 
 router = APIRouter(prefix="/sync", tags=["Motor de Sincronización"])
@@ -315,7 +315,12 @@ async def query_and_sync_dni(dni: str, db: AsyncSession = Depends(get_db)):
         else:
             return {"success": False, "message": "Cliente no encontrado en Cooperativa CB ni en UGEL"}
         
-    result_credits = await db.execute(select(Credito).filter(Credito.cliente_id == client.id))
+    result_credits = await db.execute(
+        select(Credito).filter(
+            Credito.cliente_id == client.id,
+            Credito.estado != ESTADO_NO_VIGENTE,  # contratos que el origen ya no devuelve
+        )
+    )
     credits = result_credits.scalars().all()
     
     credits_data = []
@@ -496,7 +501,7 @@ async def get_system_metrics(db: AsyncSession = Depends(get_db)):
     result_c = await db.execute(select(func.count(Cliente.id)))
     clientes_count = result_c.scalar() or 0
 
-    result_cr = await db.execute(select(func.count(Credito.id)))
+    result_cr = await db.execute(select(func.count(Credito.id)).filter(Credito.estado != ESTADO_NO_VIGENTE))
     creditos_count = result_cr.scalar() or 0
 
     result_p = await db.execute(select(func.count(Pago.id)))

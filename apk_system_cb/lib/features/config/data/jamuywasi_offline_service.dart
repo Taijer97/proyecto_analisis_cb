@@ -467,15 +467,20 @@ class JamuywasiOfflineService {
   }
 
   // Offline search by DNI across both credits cache files and Ugel data cache files
-  static Future<Map<String, dynamic>?> searchOfflineByDni(String dni) async {
+  /// Busca en la caché offline TODOS los créditos del DNI (un socio puede tener
+  /// más de un contrato) y los devuelve normalizados, cada uno con su `ugel_data`.
+  /// Si no hay créditos pero sí datos UGEL, devuelve un único registro sin crédito (id 0).
+  static Future<List<Map<String, dynamic>>> searchOfflineByDni(String dni) async {
+    final String dniBuscado = dni.trim();
     try {
       final cacheDir = await _getCacheDirectory();
-      if (!await cacheDir.exists()) return null;
+      if (!await cacheDir.exists()) return [];
 
-      Map<String, dynamic>? creditMatch;
+      final List<Map<String, dynamic>> creditMatches = [];
+      final Set<String> idsVistos = {};
       Map<String, dynamic>? ugelMatch;
 
-      // 1. Search in credits cache files
+      // 1. Search in credits cache files (todas las coincidencias, sin cortar en la primera)
       final creditFiles = cacheDir.listSync()
           .whereType<File>()
           .where((f) => p.basename(f.path).startsWith('cache_') && !p.basename(f.path).startsWith('cache_ugel_'));
@@ -496,15 +501,15 @@ class JamuywasiOfflineService {
                 item['success'] == true ||                        // legacy
                 (item['id'] != null && item['dni'] != null)       // flat
             );
-            if (isValidItem && itemDni == dni.trim()) {
-              creditMatch = Map<String, dynamic>.from(item);
-              break;
+            if (isValidItem && itemDni == dniBuscado) {
+              final match = Map<String, dynamic>.from(item);
+              final String clave = (match['credito']?['id'] ?? match['id'] ?? match['numero_contrato'] ?? '${creditMatches.length}').toString();
+              if (idsVistos.add(clave)) creditMatches.add(match);
             }
           }
         } catch (e) {
           debugPrint('Error leyendo archivo de caché de créditos ${file.path}: $e');
         }
-        if (creditMatch != null) break;
       }
 
       // 2. Search in Ugel data cache files
@@ -517,7 +522,7 @@ class JamuywasiOfflineService {
           final content = await file.readAsString();
           final List list = json.decode(content) as List;
           for (var item in list) {
-            if (item is Map && item['dni']?.toString().trim() == dni.trim()) {
+            if (item is Map && item['dni']?.toString().trim() == dniBuscado) {
               final rawUgel = Map<String, dynamic>.from(item);
               ugelMatch = {
                 'nombres': rawUgel['nombres'],
@@ -540,71 +545,71 @@ class JamuywasiOfflineService {
         if (ugelMatch != null) break;
       }
 
-      // Combine results if we found either
-      if (creditMatch != null || ugelMatch != null) {
-        final Map<String, dynamic> result = {};
-        
-        if (creditMatch != null) {
-          result.addAll(creditMatch);
+      if (creditMatches.isEmpty && ugelMatch == null) return [];
 
-          // Real Jamuywasi structure: item = { consulta, credito:{...}, resumen_cuotas, historial_cuotas }
-          final creditoInner = creditMatch['credito'] as Map<String, dynamic>? ?? {};
-          final resumenCuotas = creditMatch['resumen_cuotas'] as Map<String, dynamic>? ?? {};
-
-          // Normalize DNI: in the real structure it lives inside 'credito'
-          result['dni'] = result['dni']
-              ?? creditoInner['dni']?.toString()
-              ?? creditMatch['consulta']?['dni']?.toString()
-              ?? '';
-
-          // Core credit fields
-          result['id'] = result['id'] ?? creditoInner['id'] ?? 0;
-          result['monto_total'] = result['monto_total'] ?? creditoInner['monto_total'] ?? 0.0;
-          result['deuda_total'] = result['deuda_total'] ?? creditoInner['deuda_total'] ?? creditoInner['monto_total'] ?? 0.0;
-          result['monto_pagado'] = result['monto_pagado'] ?? creditoInner['monto_pagado'] ?? 0.0;
-          result['numero_contrato'] = result['numero_contrato'] ?? creditoInner['id']?.toString() ?? 'C-OFFLINE';
-          result['estado'] = result['estado'] ?? creditoInner['estado'] ?? 'VIGENTE';
-          result['convenio'] = result['convenio'] ?? creditoInner['convenio'] ?? 'OFFLINE';
-          result['numero_cuotas'] = result['numero_cuotas'] ?? creditoInner['numero_cuotas'] ?? resumenCuotas['total_cuotas'] ?? 12;
-
-          // Client name: 'cliente' is a full-name string in real structure
-          result['cliente_nombre'] = result['cliente_nombre']
-              ?? creditoInner['cliente']?.toString()
-              ?? 'Cliente Offline';
-
-          // resumen_cuotas: already at top-level in creditMatch, also expose flat
-          if (resumenCuotas.isNotEmpty) {
-            result['resumen_cuotas'] = resumenCuotas;
+      // Sin créditos: un único registro con los datos UGEL
+      if (creditMatches.isEmpty) {
+        final ugel = ugelMatch!;
+        return [
+          {
+            'ugel_data': ugel,
+            'dni': ugel['dni'] ?? dniBuscado,
+            'cliente_nombre': '${ugel['nombres'] ?? ""} ${ugel['apellido_paterno'] ?? ""} ${ugel['apellido_materno'] ?? ""}'.trim(),
+            'apellidos': '${ugel['apellido_paterno'] ?? ""} ${ugel['apellido_materno'] ?? ""}'.trim(),
+            'nombres': ugel['nombres'],
+            'convenio': ugel['codigo_unidad'] ?? 'OFFLINE',
+            'id': 0, // No credit
+            'success': true,
           }
-
-          // historial_cuotas: at item top-level in real structure
-          result['historial_cuotas'] = result['historial_cuotas']
-              ?? creditMatch['historial_cuotas']         // real structure (top-level)
-              ?? creditoInner['historial_cuotas']        // legacy fallback
-              ?? creditMatch['data']?['historial_cuotas'] // older fallback
-              ?? [];
-        }
-        
-        if (ugelMatch != null) {
-          result['ugel_data'] = ugelMatch;
-          
-          // If creditMatch was null, populate client info from ugelMatch
-          if (creditMatch == null) {
-            result['dni'] = ugelMatch['dni'];
-            result['cliente_nombre'] = '${ugelMatch['nombres'] ?? ""} ${ugelMatch['apellido_paterno'] ?? ""} ${ugelMatch['apellido_materno'] ?? ""}'.trim();
-            result['apellidos'] = '${ugelMatch['apellido_paterno'] ?? ""} ${ugelMatch['apellido_materno'] ?? ""}'.trim();
-            result['nombres'] = ugelMatch['nombres'];
-            result['convenio'] = ugelMatch['codigo_unidad'] ?? 'OFFLINE';
-            result['id'] = 0; // No credit
-            result['success'] = true;
-          }
-        }
-        
-        return result;
+        ];
       }
+
+      return creditMatches.map((creditMatch) {
+        final Map<String, dynamic> result = {}..addAll(creditMatch);
+
+        // Real Jamuywasi structure: item = { consulta, credito:{...}, resumen_cuotas, historial_cuotas }
+        final creditoInner = creditMatch['credito'] as Map<String, dynamic>? ?? {};
+        final resumenCuotas = creditMatch['resumen_cuotas'] as Map<String, dynamic>? ?? {};
+
+        // Normalize DNI: in the real structure it lives inside 'credito'
+        result['dni'] = result['dni']
+            ?? creditoInner['dni']?.toString()
+            ?? creditMatch['consulta']?['dni']?.toString()
+            ?? '';
+
+        // Core credit fields
+        result['id'] = result['id'] ?? creditoInner['id'] ?? 0;
+        result['monto_total'] = result['monto_total'] ?? creditoInner['monto_total'] ?? 0.0;
+        result['deuda_total'] = result['deuda_total'] ?? creditoInner['deuda_total'] ?? creditoInner['monto_total'] ?? 0.0;
+        result['monto_pagado'] = result['monto_pagado'] ?? creditoInner['monto_pagado'] ?? 0.0;
+        result['numero_contrato'] = result['numero_contrato'] ?? creditoInner['id']?.toString() ?? 'C-OFFLINE';
+        result['estado'] = result['estado'] ?? creditoInner['estado'] ?? 'VIGENTE';
+        result['convenio'] = result['convenio'] ?? creditoInner['convenio'] ?? 'OFFLINE';
+        result['numero_cuotas'] = result['numero_cuotas'] ?? creditoInner['numero_cuotas'] ?? resumenCuotas['total_cuotas'] ?? 12;
+
+        // Client name: 'cliente' is a full-name string in real structure
+        result['cliente_nombre'] = result['cliente_nombre']
+            ?? creditoInner['cliente']?.toString()
+            ?? 'Cliente Offline';
+
+        // resumen_cuotas: already at top-level in creditMatch, also expose flat
+        if (resumenCuotas.isNotEmpty) {
+          result['resumen_cuotas'] = resumenCuotas;
+        }
+
+        // historial_cuotas: at item top-level in real structure
+        result['historial_cuotas'] = result['historial_cuotas']
+            ?? creditMatch['historial_cuotas']         // real structure (top-level)
+            ?? creditoInner['historial_cuotas']        // legacy fallback
+            ?? creditMatch['data']?['historial_cuotas'] // older fallback
+            ?? [];
+
+        if (ugelMatch != null) result['ugel_data'] = ugelMatch;
+        return result;
+      }).toList();
     } catch (e) {
       debugPrint('Error en searchOfflineByDni: $e');
     }
-    return null;
+    return [];
   }
 }

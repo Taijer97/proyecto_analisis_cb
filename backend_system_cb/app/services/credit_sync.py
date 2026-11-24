@@ -9,6 +9,9 @@ from app.config import settings
 
 logger = logging.getLogger("app.services.credit_sync")
 
+# Estado local de un contrato que el sistema de origen dejó de devolver.
+ESTADO_NO_VIGENTE = "NO_VIGENTE"
+
 async def fetch_and_sync_credits_by_dni(dni: str, db: AsyncSession) -> list:
     """
     Consumes Cooperativa CB Credit API, ensures client and credit exist,
@@ -221,5 +224,27 @@ async def fetch_and_sync_credits_by_dni(dni: str, db: AsyncSession) -> list:
             await db.commit()
             
         synced_credits.append(local_credit)
-        
+
+    # Contratos que el origen ya no devuelve (cancelados, refinanciados o ampliados):
+    # se marcan NO_VIGENTE para que no se sumen como deuda. No se borran para conservar historial.
+    # Solo se hace aquí, tras una respuesta válida con al menos un crédito; si la API falla
+    # o no devuelve nada, la función retorna antes y no se toca ningún contrato.
+    contratos_vigentes = {c.numero_contrato for c in synced_credits}
+    result_stale = await db.execute(
+        select(Credito).filter(
+            Credito.cliente_id == local_client.id,
+            Credito.numero_contrato.notin_(contratos_vigentes),
+            Credito.estado != ESTADO_NO_VIGENTE,
+        )
+    )
+    stale_credits = result_stale.scalars().all()
+    for stale in stale_credits:
+        logger.info(
+            f"Crédito {stale.numero_contrato} del DNI {dni} ya no figura en la API de origen: se marca {ESTADO_NO_VIGENTE}"
+        )
+        stale.estado = ESTADO_NO_VIGENTE
+        stale.version += 1
+    if stale_credits:
+        await db.commit()
+
     return synced_credits
