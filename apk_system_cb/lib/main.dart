@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/providers/providers.dart';
+import 'core/services/share_intent_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Imágenes/PDF compartidos desde otras apps ("Compartir" → Analisis CB)
+  ShareIntentService.instance.init();
   runApp(
     const ProviderScope(
       child: MyApp(),

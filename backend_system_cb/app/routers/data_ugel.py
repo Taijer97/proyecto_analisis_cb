@@ -735,7 +735,8 @@ async def list_data_ugel(
     if convenio:
         stmt = stmt.filter(DataUgelFull.convenio == convenio)
         
-    stmt = stmt.order_by(DataUgelFull.paterno.asc())
+    # Orden total (id al final) para que las páginas no repitan ni salten filas con apellidos iguales
+    stmt = stmt.order_by(DataUgelFull.paterno.asc(), DataUgelFull.materno.asc(), DataUgelFull.nombres.asc(), DataUgelFull.id.asc())
     
     if limit > 0:
         stmt = stmt.limit(limit).offset(offset)

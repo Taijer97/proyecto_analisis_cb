@@ -105,11 +105,10 @@ export const DataUgelManagement: React.FC = () => {
   // Form inputs for editing
   const [editForm, setEditForm] = useState<Partial<DataUgelRecord>>({});
 
-  // 1. Load initial data
+  // 1. Load initial data (una sola vez)
   useEffect(() => {
     fetchSedes();
     fetchStats();
-    fetchRecords(1);
 
     // Connect WS if not connected
     nocWebSocket.connect();
@@ -125,7 +124,16 @@ export const DataUgelManagement: React.FC = () => {
     return () => {
       nocWebSocket.unregisterListener('ugel_upload_progress', handleUploadProgress);
     };
+  }, []);
+
+  // Registros de la página actual: se recargan al cambiar de página, búsqueda o filtro.
+  // (Antes siempre pedía la página 1, por eso los botones de paginación no hacían nada.)
+  useEffect(() => {
+    fetchRecords(currentPage);
   }, [currentPage, searchQuery, tipserFilter]);
+
+  // Evita que una respuesta lenta de una consulta anterior pise la más reciente
+  const ultimaConsultaRef = useRef(0);
 
   const fetchSedes = async () => {
     try {
@@ -156,6 +164,7 @@ export const DataUgelManagement: React.FC = () => {
   };
 
   const fetchRecords = async (page: number) => {
+    const consultaId = ++ultimaConsultaRef.current;
     try {
       const offset = (page - 1) * itemsPerPage;
       let url = `${API_BASE_URL}/data-ugel?limit=${itemsPerPage}&offset=${offset}`;
@@ -175,6 +184,7 @@ export const DataUgelManagement: React.FC = () => {
       const countRes = await fetch(countUrl);
       if (countRes.ok) {
         const countData = await countRes.json();
+        if (consultaId !== ultimaConsultaRef.current) return;
         setTotalRecords(countData.total);
       }
 
@@ -182,6 +192,7 @@ export const DataUgelManagement: React.FC = () => {
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
+        if (consultaId !== ultimaConsultaRef.current) return;
         setRecords(data);
       }
     } catch (e) {

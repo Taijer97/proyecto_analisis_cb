@@ -227,7 +227,7 @@ extension DashboardDialogs on _DashboardScreenState {
                             child: Text(
                               description,
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.8),
+                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85),
                                 fontSize: 13,
                                 height: 1.4,
                               ),
@@ -459,7 +459,8 @@ extension DashboardDialogs on _DashboardScreenState {
                 child: Text(
                   mensaje,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
+                    // Color del tema: en modo claro el blanco fijo no se veía sobre el fondo claro
+                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85),
                     fontSize: 14,
                     height: 1.5,
                   ),
@@ -472,7 +473,7 @@ extension DashboardDialogs on _DashboardScreenState {
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1691D5),
-                    foregroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),

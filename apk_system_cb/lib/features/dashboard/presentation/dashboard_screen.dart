@@ -21,6 +21,7 @@ import '../../boleta/providers/boleta_qr_provider.dart';
 import '../../boleta/providers/boleta_providers.dart';
 import '../../boleta/domain/boleta_priority_evaluator.dart';
 import '../../boleta/presentation/boleta_qr_scanner_screen.dart';
+import '../../../core/services/share_intent_service.dart';
 
 // Standalone widget imports
 import 'widgets/arc_progress_painter.dart';
@@ -158,10 +159,62 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
     _loadSearchPreference();
     _initBackgroundExecution();
     _resetInactivityTimer();
+
+    // Imagen/PDF compartido desde otra app ("Compartir" → Analisis CB): se atiende
+    // lo que llegó antes de iniciar sesión y lo que llegue con la app abierta.
+    ShareIntentService.instance.pending.addListener(_onSharedFileReceived);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onSharedFileReceived());
+  }
+
+  void _onSharedFileReceived() {
+    if (!mounted || _isOpeningSharedFile) return;
+    final file = ShareIntentService.instance.take();
+    if (file != null) _openSharedFile(file);
+  }
+
+  bool _isOpeningSharedFile = false;
+
+  /// PDF o imagen → se busca el QR de la boleta y se sigue el flujo del QR
+  /// (no se leen los datos directo del PDF). Si la boleta se usa, se consulta su DNI.
+  Future<void> _openSharedFile(SharedFile file) async {
+    final Widget? screen = file.isPdf
+        ? BoletaQrScannerScreen(initialPdfPath: file.path)
+        : file.isImage
+            ? BoletaQrScannerScreen(initialImagePath: file.path)
+            : null;
+    if (screen == null) {
+      CustomAlert.show(
+        context,
+        title: 'Archivo no compatible',
+        message: 'Solo se pueden analizar boletas en PDF o imágenes con el código QR de la boleta.',
+        type: AlertType.warning,
+      );
+      return;
+    }
+
+    _isOpeningSharedFile = true;
+    try {
+      _resetInactivityTimer();
+      final used = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => screen),
+      );
+      if (used == true && mounted) {
+        final boleta = ref.read(boletaQrProvider);
+        if (boleta != null && boleta.dni.isNotEmpty) {
+          _dniSearchController.text = boleta.dni;
+          await _queryDniOnline();
+        }
+      }
+    } finally {
+      _isOpeningSharedFile = false;
+      // Si llegó otro archivo mientras se analizaba este, se abre ahora
+      if (mounted && ShareIntentService.instance.pending.value != null) _onSharedFileReceived();
+    }
   }
 
   @override
   void dispose() {
+    ShareIntentService.instance.pending.removeListener(_onSharedFileReceived);
     WidgetsBinding.instance.removeObserver(this);
     _connectivityTimer?.cancel();
     _connectivitySubscription?.cancel();

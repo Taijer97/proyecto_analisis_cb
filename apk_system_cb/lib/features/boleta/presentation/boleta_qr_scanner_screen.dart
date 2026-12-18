@@ -1,11 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:open_filex/open_filex.dart';
 
 import '../../../core/providers/providers.dart';
+import '../../../core/services/share_intent_service.dart';
 import '../../../core/widgets/custom_alert.dart';
 import '../data/boleta_qr_service.dart';
 import '../domain/boleta_qr_models.dart';
@@ -16,7 +18,14 @@ import 'boleta_upload_screen.dart';
 
 /// Screen interactiva y ultra-profesional para escanear códigos QR de Boletas Minedu.
 class BoletaQrScannerScreen extends ConsumerStatefulWidget {
-  const BoletaQrScannerScreen({super.key});
+  const BoletaQrScannerScreen({super.key, this.initialImagePath, this.initialPdfPath});
+
+  /// Imagen recibida desde "Compartir" de otra app: se busca el QR en ella al abrir.
+  final String? initialImagePath;
+
+  /// PDF recibido desde "Compartir": se convierten sus páginas en imagen y se busca el QR
+  /// (no se extraen los datos del texto del PDF; se usa la boleta oficial vía QR).
+  final String? initialPdfPath;
 
   @override
   ConsumerState<BoletaQrScannerScreen> createState() =>
@@ -48,6 +57,14 @@ class _BoletaQrScannerScreenState extends ConsumerState<BoletaQrScannerScreen>
       curve: Curves.easeInOut,
     );
     _laserAnimationController.repeat(reverse: true);
+
+    final initialImage = widget.initialImagePath;
+    final initialPdf = widget.initialPdfPath;
+    if (initialImage != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _processImageFile(initialImage));
+    } else if (initialPdf != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _processPdfFile(initialPdf));
+    }
   }
 
   @override
@@ -401,21 +418,25 @@ class _BoletaQrScannerScreenState extends ConsumerState<BoletaQrScannerScreen>
     );
   }
 
+  /// Descarga el PDF de la boleta a Descargas/BoletasCB del teléfono, sin abrirlo.
   Future<void> _descargarPdf(BoletaQrResponse response) async {
     try {
       final file = await BoletaQrService.guardarPdf(response.pdfBase64!, response.datos);
-      final result = await OpenFilex.open(file.path, type: 'application/pdf');
-      if (!mounted) return;
-      if (result.type != ResultType.done) {
-        CustomAlert.show(
-          context,
-          title: 'PDF guardado',
-          message: 'Se guardó en ${file.path}, pero no se encontró una app para abrirlo.',
-          type: AlertType.info,
-          icon: Icons.picture_as_pdf_rounded,
-          duration: const Duration(seconds: 5),
-        );
+      final nombre = file.uri.pathSegments.last;
+      String ubicacion = file.path;
+      if (Platform.isAndroid) {
+        ubicacion = await ShareIntentService.instance.saveToDownloads(file.path, nombre);
       }
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      CustomAlert.show(
+        context,
+        title: 'PDF descargado',
+        message: 'Se guardó en $ubicacion',
+        type: AlertType.success,
+        icon: Icons.download_done_rounded,
+        duration: const Duration(seconds: 5),
+      );
     } catch (e) {
       if (!mounted) return;
       CustomAlert.show(
@@ -443,61 +464,89 @@ class _BoletaQrScannerScreenState extends ConsumerState<BoletaQrScannerScreen>
       final ImagePicker picker = ImagePicker();
       final XFile? image = await picker.pickImage(source: ImageSource.gallery);
       if (image == null) return;
+      await _processImageFile(image.path);
+    } catch (e) {
+      if (mounted) {
+        CustomAlert.show(
+          context,
+          title: 'Error al Leer Imagen',
+          message: 'Ocurrió un error al abrir la galería: $e',
+          type: AlertType.error,
+        );
+      }
+    }
+  }
 
+  /// Busca el QR de la boleta en una imagen (galería o compartida desde otra app).
+  Future<void> _processImageFile(String imagePath) =>
+      _processImageFiles([imagePath], origen: 'la imagen');
+
+  Future<void> _processPdfFile(String pdfPath) async {
+    List<String> paginas;
+    try {
+      paginas = await ShareIntentService.instance.renderPdfPages(pdfPath);
+    } catch (e) {
+      if (mounted) {
+        CustomAlert.show(
+          context,
+          title: 'No se pudo abrir el PDF',
+          message: 'El archivo PDF está dañado o protegido: $e',
+          type: AlertType.error,
+        );
+      }
+      return;
+    }
+    await _processImageFiles(paginas, origen: 'el PDF');
+  }
+
+  /// Busca el QR de la boleta en varias imágenes (p. ej. las páginas de un PDF) y,
+  /// con el primero que tenga la URL de la boleta, sigue el flujo normal del QR.
+  Future<void> _processImageFiles(List<String> imagePaths, {String origen = 'la imagen'}) async {
+    if (_isProcessing || !mounted) return;
+
+    try {
       setState(() {
         _isProcessing = true;
       });
 
-      final BarcodeCapture? capture =
-          await _scannerController.analyzeImage(image.path);
-
-      if (capture != null && capture.barcodes.isNotEmpty) {
-        String? foundUrl;
+      String? foundUrl;
+      bool huboQrSinUrl = false;
+      for (final path in imagePaths) {
+        final BarcodeCapture? capture = await _scannerController.analyzeImage(path);
+        if (capture == null) continue;
         for (final barcode in capture.barcodes) {
-          final String? rawValue = barcode.rawValue;
-          if (rawValue != null && rawValue.trim().isNotEmpty) {
-            final url = rawValue.trim();
-            if (url.startsWith('http://') || url.startsWith('https://')) {
-              foundUrl = url;
-              break;
-            }
+          final url = barcode.rawValue?.trim() ?? '';
+          if (url.startsWith('http://') || url.startsWith('https://')) {
+            foundUrl = url;
+            break;
           }
+          if (url.isNotEmpty) huboQrSinUrl = true;
         }
+        if (foundUrl != null) break;
+      }
 
-        if (foundUrl != null) {
-          HapticFeedback.heavyImpact();
-          await _processUrl(foundUrl);
-          return;
-        } else {
-          if (mounted) {
-            CustomAlert.show(
-              context,
-              title: 'QR no válido',
-              message:
-                  'El código QR detectado en la imagen no contiene una URL de Boleta Minedu válida.',
-              type: AlertType.warning,
-              icon: Icons.warning_amber_rounded,
-            );
-          }
-        }
-      } else {
-        if (mounted) {
-          CustomAlert.show(
-            context,
-            title: 'Sin código QR',
-            message:
-                'No se detectó ningún código QR en la imagen seleccionada. Intenta con otra imagen.',
-            type: AlertType.warning,
-            icon: Icons.qr_code_scanner_rounded,
-          );
-        }
+      if (foundUrl != null) {
+        HapticFeedback.heavyImpact();
+        await _processUrl(foundUrl);
+        return;
+      }
+      if (mounted) {
+        CustomAlert.show(
+          context,
+          title: huboQrSinUrl ? 'QR no válido' : 'Sin código QR',
+          message: huboQrSinUrl
+              ? 'El código QR de $origen no contiene una URL de Boleta Minedu válida.'
+              : 'No se detectó ningún código QR en $origen. Intenta con otro archivo o escanea con la cámara.',
+          type: AlertType.warning,
+          icon: huboQrSinUrl ? Icons.warning_amber_rounded : Icons.qr_code_scanner_rounded,
+        );
       }
     } catch (e) {
       if (mounted) {
         CustomAlert.show(
           context,
           title: 'Error al Leer Imagen',
-          message: 'Ocurrió un error al procesar la imagen de la galería: $e',
+          message: 'Ocurrió un error al procesar $origen: $e',
           type: AlertType.error,
         );
       }

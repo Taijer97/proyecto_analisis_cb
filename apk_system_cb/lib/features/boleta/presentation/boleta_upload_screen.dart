@@ -13,7 +13,11 @@ import 'boleta_review_sheet.dart';
 
 /// Pantalla para subir e importar Boletas de Pago MINEDU EXCLUSIVAMENTE en formato PDF.
 class BoletaUploadScreen extends ConsumerStatefulWidget {
-  const BoletaUploadScreen({super.key});
+  const BoletaUploadScreen({super.key, this.initialFilePath, this.initialFileName});
+
+  /// PDF recibido desde "Compartir" de otra app: se procesa al abrir la pantalla.
+  final String? initialFilePath;
+  final String? initialFileName;
 
   @override
   ConsumerState<BoletaUploadScreen> createState() => _BoletaUploadScreenState();
@@ -25,6 +29,16 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
   BoletaModel? _extractedBoleta;
   BoletaValidationResult? _validationResult;
   final BoletaFieldAccumulator _accumulator = BoletaFieldAccumulator();
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.initialFilePath;
+    if (path != null) {
+      final name = widget.initialFileName ?? path.split(RegExp(r'[\\/]')).last;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _processPdf(path, name));
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Selección y procesamiento EXCLUSIVO de archivo PDF con file_selector (Google official)
@@ -44,15 +58,21 @@ class _BoletaUploadScreenState extends ConsumerState<BoletaUploadScreen> {
 
       if (file == null) return;
 
-      final filePath = file.path;
       final fileName = file.name;
-      final isPdf = fileName.toLowerCase().endsWith('.pdf');
-
-      if (!isPdf) {
+      if (!fileName.toLowerCase().endsWith('.pdf')) {
         _showErrorSnackBar('Únicamente se permiten archivos en formato PDF (.pdf).');
         return;
       }
+      await _processPdf(file.path, fileName);
+    } catch (e) {
+      if (mounted) _showErrorSnackBar('Error al abrir el archivo: $e');
+    }
+  }
 
+  /// Extrae y valida los datos de una boleta PDF (elegida aquí o compartida desde otra app).
+  Future<void> _processPdf(String filePath, String fileName) async {
+    if (!mounted) return;
+    try {
       setState(() {
         _isProcessing = true;
         _selectedFileName = fileName;
