@@ -110,12 +110,20 @@ const VersionsManagement: React.FC = () => {
         if (fileInput) fileInput.value = '';
         
         await fetchVersions();
+      } else if (xhr.status === 413) {
+        const mb = (file.size / 1024 / 1024).toFixed(1);
+        alert(
+          `El servidor rechazó el APK por su tamaño (${mb} MB).\n\n` +
+          'El límite de subida del servidor (nginx: client_max_body_size) es menor que el archivo. ' +
+          'Hay que aumentarlo en la configuración del servidor, o generar un APK más liviano ' +
+          '(flutter build apk --release --split-per-abi y subir el app-arm64-v8a-release.apk).'
+        );
       } else {
         try {
           const errData = JSON.parse(xhr.responseText);
           alert(`Error al subir la versión: ${errData.detail || 'Error desconocido'}`);
         } catch {
-          alert('Error al subir el archivo APK.');
+          alert(`Error al subir el archivo APK (HTTP ${xhr.status}).`);
         }
       }
     };
