@@ -39,6 +39,58 @@ extension DashboardUtils on _DashboardScreenState {
     return null;
   }
 
+  /// Capacidad de pago del cliente.
+  /// - cuotaMaxima: lo máximo que puede descontar la cooperativa (su posibilidad de pago).
+  /// - disponible: lo que queda libre tras la cuota CB que ya paga.
+  ({double cuotaMaxima, double disponible}) _calcularCapacidadPago({
+    required double totalIngreso,
+    required double totalDescuento,
+    required double descuentoMultiplecb,
+    required double montoNoAfecto,
+  }) {
+    final bMap = _getBoletaMap(
+      totalIngresos: totalIngreso,
+      totalDescuentos: totalDescuento,
+      descuentoMultiplecb: descuentoMultiplecb,
+    );
+    if (_evaluacionBoletaPrioridad && bMap != null) {
+      final res = BoletaPriorityEvaluator.evaluate(
+        bMap,
+        isPriorityMode: true,
+        restarDescuentosIgnorados: _restarDescuentosIgnorados,
+      );
+      return (cuotaMaxima: res.cuotaMaximaCooperativa, disponible: res.liquidezDisponible);
+    }
+    final ingresoAjustado = (totalIngreso - montoNoAfecto).clamp(0.0, double.infinity);
+    final cuotaMaxima = (ingresoAjustado / 2) - (totalDescuento - descuentoMultiplecb);
+    return (cuotaMaxima: cuotaMaxima, disponible: cuotaMaxima - descuentoMultiplecb);
+  }
+
+  /// Fija estado, mensaje y color de la evaluación según la cuota máxima.
+  /// Llamar dentro de setState.
+  void _aplicarEstadoEvaluacion(double cuotaMaxima, double disponible, double descuentoMultiplecb) {
+    String s(double v) => 'S/. ${v.toStringAsFixed(2)}';
+    if (cuotaMaxima <= 0) {
+      _evaluationStatus = 'NO TIENE LIQUIDEZ';
+      _evaluationMessage = 'No tiene capacidad de pago: los descuentos de la boleta ya ocupan todo su margen.';
+      _evaluationColor = Colors.redAccent;
+    } else if (descuentoMultiplecb > 0 && cuotaMaxima < descuentoMultiplecb) {
+      _evaluationStatus = 'POSIBLE CRÉDITO (REDUCCIÓN DE CUOTA)';
+      _evaluationMessage = 'Hoy paga ${s(descuentoMultiplecb)} a MultipleCB, pero su cuota máxima es ${s(cuotaMaxima)}. '
+          'Puede refinanciar con una cuota de hasta ${s(cuotaMaxima)}.';
+      _evaluationColor = const Color(0xFFF59E0B);
+    } else if (descuentoMultiplecb > 0) {
+      _evaluationStatus = 'CRÉDITO O AMPLIACIÓN APROBADO';
+      _evaluationMessage = 'Puede pagar una cuota de hasta ${s(cuotaMaxima)} '
+          '(hoy paga ${s(descuentoMultiplecb)}; margen adicional ${s(disponible)}).';
+      _evaluationColor = const Color(0xFF10B981);
+    } else {
+      _evaluationStatus = 'APROBADO CON LIQUIDEZ';
+      _evaluationMessage = 'Puede pagar una cuota de hasta ${s(cuotaMaxima)}.';
+      _evaluationColor = const Color(0xFF10B981);
+    }
+  }
+
   /// Situación laboral indicada en la boleta cargada (QR o PDF), si existe.
   String? _getBoletaSituacion() {
     final pdfBoleta = ref.read(boletaScaneadaProvider);

@@ -629,48 +629,18 @@ extension DashboardDialogs on _DashboardScreenState {
               final montoNoAfecto = montoNoAfectoUser ?? _montoNoAfectoConfigured;
               final ingresoAjustado = (totalIngreso - montoNoAfecto).clamp(0.0, double.infinity);
 
-              final bMap = _getBoletaMap(totalIngresos: totalIngreso, totalDescuentos: totalDescuento, descuentoMultiplecb: descuentoMultiplecb);
-              double liquidez;
-              if (_evaluacionBoletaPrioridad && bMap != null) {
-                final res = BoletaPriorityEvaluator.evaluate(
-                  bMap,
-                  isPriorityMode: true,
-                  restarDescuentosIgnorados: _restarDescuentosIgnorados,
-                );
-                liquidez = res.liquidezDisponible;
-              } else {
-                liquidez = (ingresoAjustado / 2) - (totalDescuento - descuentoMultiplecb);
-              }
-              final liquidezcr = (ingresoAjustado / 2) - totalDescuento;
+              final cap = _calcularCapacidadPago(
+                totalIngreso: totalIngreso,
+                totalDescuento: totalDescuento,
+                descuentoMultiplecb: descuentoMultiplecb,
+                montoNoAfecto: montoNoAfecto,
+              );
+              // La evaluación se basa en la cuota máxima (capacidad de pago).
+              final liquidez = cap.cuotaMaxima;
 
               setModalState(() {
                 _calculatedLiquidez = liquidez;
-
-                if (descuentoMultiplecb > 0) {
-                  if (liquidez <= 0) {
-                    _evaluationStatus = 'NO TIENE LIQUIDEZ';
-                    _evaluationMessage = 'NO TIENE LIQUIDEZ PARA DESCUENTOS (Exceso de retenciones externas)';
-                    _evaluationColor = Colors.redAccent;
-                  } else if (liquidez < descuentoMultiplecb) {
-                    _evaluationStatus = 'POSIBLE CRÉDITO (REDUCCIÓN DE CUOTA)';
-                    _evaluationMessage = 'Posee descuento activo con MultipleCB (S/. ${descuentoMultiplecb.toStringAsFixed(2)}). Puede refinanciar reduciendo su cuota mensual a un máximo de S/. ${liquidez.toStringAsFixed(2)}.';
-                    _evaluationColor = const Color(0xFFF59E0B);
-                  } else {
-                    _evaluationStatus = 'CRÉDITO O AMPLIACIÓN APROBADO';
-                    _evaluationMessage = '¡Crédito o Ampliación Aprobada! Cuenta con margen para ampliar cuota de hasta +S/. ${liquidezcr.toStringAsFixed(2)}.';
-                    _evaluationColor = const Color(0xFF10B981);
-                  }
-                } else {
-                  if (liquidez > 0) {
-                    _evaluationStatus = 'APROBADO CON LIQUIDEZ';
-                    _evaluationMessage = '¡El cliente cuenta con liquidez disponible para descuento directo!';
-                    _evaluationColor = const Color(0xFF10B981);
-                  } else {
-                    _evaluationStatus = 'NO TIENE LIQUIDEZ';
-                    _evaluationMessage = 'NO TIENE LIQUIDEZ PARA DESCUENTOS';
-                    _evaluationColor = Colors.redAccent;
-                  }
-                }
+                _aplicarEstadoEvaluacion(cap.cuotaMaxima, cap.disponible, descuentoMultiplecb);
               });
 
               _showEvaluationResultModal(
@@ -1242,7 +1212,7 @@ extension DashboardDialogs on _DashboardScreenState {
                 meses = rawMonths.ceil(); // Redondear a entero mayor
                 if (meses < 1) meses = 1;
                 calculatedCuota = cuotaDeseada; // Usar cuota exacta especificada
-                isApproved = cuotaDeseada <= capacity; // Validar que la cuota no supere la liquidez
+                isApproved = cuotaDeseada <= capacity; // Validar que la cuota no supere la cuota máxima
               } else {
                 calculatedCuota = null;
                 isApproved = false;
@@ -1338,7 +1308,7 @@ extension DashboardDialogs on _DashboardScreenState {
                           ),
                           child: Column(
                             children: [
-                              _buildModalDataRow('Liquidez Disponible (Capacidad):', 'S/. ${capacity.toStringAsFixed(2)}'),
+                              _buildModalDataRow('Cuota máxima (capacidad de pago):', 'S/. ${capacity.toStringAsFixed(2)}'),
                               Divider(color: Theme.of(context).dividerColor, height: 16),
                               _buildModalDataRow('Deuda Actual Original:', 'S/. ${deudaTotal.toStringAsFixed(2)}'),
                               if (cuotaARestar > 0) ...[
