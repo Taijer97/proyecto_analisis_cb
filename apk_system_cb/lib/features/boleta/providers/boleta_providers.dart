@@ -20,7 +20,7 @@ class BoletaScaneadaNotifier extends Notifier<BoletaModel?> {
 final evaluacionBoletaPrioridadProvider = FutureProvider<bool>((ref) async {
   final storage = ref.read(secureStorageProvider);
   final val = await storage.read(key: 'evaluacion_boleta_prioridad');
-  return val == 'true';
+  return val != 'false';
 });
 
 /// Clave de almacenamiento del interruptor "Lectura automática de QR" (Ajustes).
@@ -31,7 +31,7 @@ const String kBoletaQrAutomaticaKey = 'boleta_qr_lectura_automatica';
 final restarDescuentosIgnoradosProvider = FutureProvider<bool>((ref) async {
   final storage = ref.read(secureStorageProvider);
   final val = await storage.read(key: 'evaluacion_restar_ignorados');
-  return val == 'true';
+  return val != 'false';
 });
 
 /// Provider del estado de la pantalla de escaneo.

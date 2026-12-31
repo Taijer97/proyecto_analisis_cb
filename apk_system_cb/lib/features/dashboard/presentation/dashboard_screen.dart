@@ -21,6 +21,7 @@ import '../../boleta/providers/boleta_qr_provider.dart';
 import '../../boleta/providers/boleta_providers.dart';
 import '../../boleta/domain/boleta_priority_evaluator.dart';
 import '../../boleta/presentation/boleta_qr_scanner_screen.dart';
+import '../../boleta/presentation/widgets/evaluacion_desglose.dart';
 import '../../../core/services/share_intent_service.dart';
 
 // Standalone widget imports
@@ -70,8 +71,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with TickerPr
   String _biometricLabel = 'Huella Dactilar';
   IconData _biometricIcon = Icons.fingerprint_rounded;
   bool _preferLocalSearch = true; // default value
-  bool _evaluacionBoletaPrioridad = false; // Evaluacion por prioridad de boleta QR/PDF
-  bool _restarDescuentosIgnorados = false; // Restar descuentos ignorados (debajo de MultipleCB)
+  bool _evaluacionBoletaPrioridad = true; // Evaluacion por prioridad de boleta QR/PDF
+  bool _restarDescuentosIgnorados = true; // Restar descuentos ignorados (debajo de MultipleCB)
   bool _qrLecturaAutomatica = true; // false = el QR de boleta va directo al captcha manual
   bool _isUpdateDialogOpen = false;
   Timer? _inactivityTimer;

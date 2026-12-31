@@ -68,8 +68,8 @@ extension DashboardConnectivity on _DashboardScreenState {
       setState(() {
         _preferLocalSearch = val != 'false';
         _qrLecturaAutomatica = valQrAuto != 'false';
-        _evaluacionBoletaPrioridad = valPrio == 'true';
-        _restarDescuentosIgnorados = valRestar == 'true';
+        _evaluacionBoletaPrioridad = valPrio != 'false';
+        _restarDescuentosIgnorados = valRestar != 'false';
         if (valMonto != null) {
           _montoNoAfectoConfigured = double.tryParse(valMonto) ?? 0.0;
         }

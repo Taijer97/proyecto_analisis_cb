@@ -39,6 +39,19 @@ extension DashboardUtils on _DashboardScreenState {
     return null;
   }
 
+  /// Situación laboral indicada en la boleta cargada (QR o PDF), si existe.
+  String? _getBoletaSituacion() {
+    final pdfBoleta = ref.read(boletaScaneadaProvider);
+    if (pdfBoleta != null && pdfBoleta.laboral.situacion.trim().isNotEmpty) {
+      return pdfBoleta.laboral.situacion;
+    }
+    final qrBoleta = ref.read(boletaQrProvider);
+    if (qrBoleta != null && qrBoleta.situacion.trim().isNotEmpty) {
+      return qrBoleta.situacion;
+    }
+    return null;
+  }
+
   double _toDouble(dynamic val) {
     if (val == null) return 0.0;
     if (val is num) return val.toDouble();

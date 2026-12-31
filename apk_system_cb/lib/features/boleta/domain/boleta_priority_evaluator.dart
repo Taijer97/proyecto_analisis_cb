@@ -25,6 +25,7 @@ class BoletaEvaluationResult {
   final double descuentosPreviosNoLeyMonto;
   final double totalDescuentos;
   final double descuentoMultipleCB;
+  final String conceptoMultipleCB;
   final double descuentosIgnoradosMonto;
 
   final double liquidezDisponible;
@@ -47,6 +48,7 @@ class BoletaEvaluationResult {
     required this.descuentosPreviosNoLeyMonto,
     required this.totalDescuentos,
     required this.descuentoMultipleCB,
+    this.conceptoMultipleCB = 'MULTIPLESCB',
     required this.descuentosIgnoradosMonto,
     required this.liquidezDisponible,
     required this.liquidezSinMultipleCB,
@@ -55,6 +57,13 @@ class BoletaEvaluationResult {
     required this.descuentosPreviosNoLeyDetalle,
     required this.descuentosIgnoradosDetalle,
   });
+
+  /// Descuentos posteriores a MultipleCB que realmente se restan (según Ajustes).
+  double get descuentosPosterioresAplicados =>
+      (isPriorityMode && restarDescuentosIgnorados) ? descuentosIgnoradosMonto : 0.0;
+
+  /// Cuota máxima que puede descontar la cooperativa (antes de restar lo que ya paga en CB).
+  double get cuotaMaximaCooperativa => liquidezSinMultipleCB;
 }
 
 /// Evaluador de liquidez para boletas QR y PDF de planilla (MINEDU / UGEL)
@@ -146,6 +155,7 @@ class BoletaPriorityEvaluator {
 
     // Buscar la posición de MULTIPLESCB / COOPMULT
     int multiplecbIndex = -1;
+    String conceptoMultipleCB = 'MULTIPLESCB';
     for (int i = 0; i < rawDescuentos.length; i++) {
       final item = rawDescuentos[i];
       if (item is Map) {
@@ -156,6 +166,8 @@ class BoletaPriorityEvaluator {
             conceptoUpper.contains('MULTIPLESCB')) {
           multiplecbIndex = i;
           descuentoMultipleCB = _toDouble(item['monto']);
+          final String c = item['concepto']?.toString().trim() ?? '';
+          if (c.isNotEmpty) conceptoMultipleCB = c;
           break;
         }
       }
@@ -175,37 +187,37 @@ class BoletaPriorityEvaluator {
           continue;
         }
 
+        // Los descuentos de Ley / Obligatorios se restan siempre, estén donde estén.
+        bool isLegal = false;
+        for (final kw in legalDiscountKeywords) {
+          if (conceptoLower.contains(kw)) {
+            isLegal = true;
+            break;
+          }
+        }
+        if (isLegal) {
+          descuentosLeyMonto += monto;
+          descuentosLeyDetalle.add(
+            BoletaEvaluationItem(
+              concepto: concepto,
+              monto: monto,
+              motivo: 'Descuento de Ley / Obligatorio',
+            ),
+          );
+          continue;
+        }
+
         // Si está ubicado ANTES de MULTIPLESCB (o no hay MULTIPLESCB en la lista)
         if (multiplecbIndex == -1 || i < multiplecbIndex) {
-          // Verificar si es un descuento de Ley / Obligatorio
-          bool isLegal = false;
-          for (final kw in legalDiscountKeywords) {
-            if (conceptoLower.contains(kw)) {
-              isLegal = true;
-              break;
-            }
-          }
-
-          if (isLegal) {
-            descuentosLeyMonto += monto;
-            descuentosLeyDetalle.add(
-              BoletaEvaluationItem(
-                concepto: concepto,
-                monto: monto,
-                motivo: 'Descuento de Ley / Obligatorio',
-              ),
-            );
-          } else {
-            // Descuento No-Ley ubicado ANTES de MultipleCB -> tiene prioridad sobre MultipleCB -> resta a la Capacidad Base (50%)
-            descuentosPreviosNoLeyMonto += monto;
-            descuentosPreviosNoLeyDetalle.add(
-              BoletaEvaluationItem(
-                concepto: concepto,
-                monto: monto,
-                motivo: 'Descuento previo a MultipleCB (Resta a Capacidad Base)',
-              ),
-            );
-          }
+          // Descuento No-Ley ubicado ANTES de MultipleCB -> tiene prioridad sobre MultipleCB -> resta a la Capacidad Base (50%)
+          descuentosPreviosNoLeyMonto += monto;
+          descuentosPreviosNoLeyDetalle.add(
+            BoletaEvaluationItem(
+              concepto: concepto,
+              monto: monto,
+              motivo: 'Descuento previo a MultipleCB (Resta a Capacidad Base)',
+            ),
+          );
         } else {
           // Descuento ubicado DESPUÉS de MULTIPLESCB -> ignorado por menor prioridad (o restado si la opción está activa)
           descuentosIgnoradosMonto += monto;
@@ -273,6 +285,7 @@ class BoletaPriorityEvaluator {
       descuentosPreviosNoLeyMonto: descuentosPreviosNoLeyMonto,
       totalDescuentos: rawTotalDescuentos,
       descuentoMultipleCB: descuentoMultipleCB,
+      conceptoMultipleCB: conceptoMultipleCB,
       descuentosIgnoradosMonto: descuentosIgnoradosMonto,
       liquidezDisponible: liquidezDisponible,
       liquidezSinMultipleCB: liquidezSinMultipleCB,

@@ -1371,50 +1371,6 @@ extension DashboardSharedWidgets on _DashboardScreenState {
     );
   }
 
-  Widget _buildFormulaStepHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4, top: 4),
-      child: Text(
-        title.toUpperCase(),
-        style: const TextStyle(
-          color: Color(0xFF1691D5),
-          fontSize: 10.5,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFormulaRow(String label, String value, {bool isSubtract = false, bool isResult = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: isResult ? 11.5 : 11,
-                fontWeight: isResult ? FontWeight.bold : FontWeight.normal,
-                color: isSubtract ? Colors.redAccent : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85),
-              ),
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: isResult ? 12 : 11,
-              fontWeight: isResult ? FontWeight.bold : FontWeight.w600,
-              color: isSubtract ? Colors.redAccent : (isResult ? const Color(0xFF1691D5) : Theme.of(context).colorScheme.onSurface),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildLoanSkeletonRow({bool short = false}) {
     return Row(
       children: [
